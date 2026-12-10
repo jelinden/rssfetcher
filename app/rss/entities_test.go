@@ -50,10 +50,10 @@ func TestSanitizeHTMLEntities(t *testing.T) {
 		{`&auml;`, `&#228;`},
 		{`&Auml;`, `&#196;`},
 		{`&ouml;`, `&#246;`},
-		{`&amp;`, `&amp;`},           // valid XML entity, untouched
-		{`&lt;`, `&lt;`},              // valid XML entity, untouched
-		{`&#228;`, `&#228;`},          // numeric, untouched
-		{`&#x00E4;`, `&#x00E4;`},      // hex numeric, untouched
+		{`&amp;`, `&amp;`},                     // valid XML entity, untouched
+		{`&lt;`, `&lt;`},                       // valid XML entity, untouched
+		{`&#228;`, `&#228;`},                   // numeric, untouched
+		{`&#x00E4;`, `&#x00E4;`},               // hex numeric, untouched
 		{`&unknownentity;`, `&unknownentity;`}, // not a known entity, untouched
 		{`plain text`, `plain text`},
 		{`a &auml; b &amp; c`, `a &#228; b &amp; c`},
