@@ -11,9 +11,11 @@ import (
 )
 
 // decodeXML unmarshals an XML document using our charset reader, so feeds that
-// declare a non UTF-8 encoding do not fail to decode.
+// declare a non UTF-8 encoding do not fail to decode. HTML named entities that
+// strict XML rejects (&auml; and friends, common in WordPress feeds) are
+// rewritten to numeric references first, see sanitizeHTMLEntities.
 func decodeXML(data []byte, v any) error {
-	p := xml.NewDecoder(bytes.NewReader(data))
+	p := xml.NewDecoder(bytes.NewReader(sanitizeHTMLEntities(data)))
 	p.CharsetReader = charsetReader
 	return p.Decode(v)
 }
