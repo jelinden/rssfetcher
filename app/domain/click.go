@@ -92,6 +92,19 @@ type ClickAnalytics struct {
 	HumanTotal int64
 }
 
+// UserAgentRule is an operator-supplied classification for a user agent that
+// the built-in tables do not recognise: a substring to look for in the agent
+// and the name / crawler verdict to apply when it matches. Rules are saved
+// from the analytics page, so an unknown agent can be named without a code
+// change and a redeploy.
+type UserAgentRule struct {
+	ID        bson.ObjectID `bson:"_id"`
+	Pattern   string        `bson:"pattern"`
+	Name      string        `bson:"name"`
+	IsBot     bool          `bson:"isBot"`
+	CreatedAt time.Time     `bson:"createdAt"`
+}
+
 // ChartBar is one bar of the daily chart, with its geometry already computed:
 // the admin UI has no JavaScript (its CSP allows none), so the template only
 // places what Go has measured.

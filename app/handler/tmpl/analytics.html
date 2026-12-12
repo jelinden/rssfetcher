@@ -128,13 +128,25 @@
 
         {{if .Unknown}}
         <h2>Unrecognised user agents</h2>
-        <p class="hint">These matched neither a known bot nor a known browser. Read them and decide whether each is a crawler or a real browser; recognised ones can then be added to the client tables.</p>
+        <p class="hint">These matched neither a known bot nor a known browser. Read them and decide whether each is a crawler or a real browser; the form saves that verdict as a rule, applied here and to later ranges.</p>
         <div class="table-scroll">
             <table class="analytics">
-                <thead><tr><th>user agent</th><th class="num">clicks</th></tr></thead>
+                <thead><tr><th>user agent</th><th class="num">clicks</th><th>classify as</th></tr></thead>
                 <tbody>
                     {{range .Unknown}}
-                    <tr><td class="break">{{.Label}}</td><td class="num">{{.Count}}</td></tr>
+                    <tr>
+                        <td class="break">{{.Label}}</td>
+                        <td class="num">{{.Count}}</td>
+                        <td>
+                            <form class="inline" method="POST" action="/analytics/classify">
+                                <input type="hidden" name="csrf_token" value="{{$.CSRF}}">
+                                <input type="hidden" name="userAgent" value="{{.Label}}">
+                                <input type="text" name="name" placeholder="name" required>
+                                <button type="submit" name="isBot" value="true" class="secondary">bot</button>
+                                <button type="submit" name="isBot" value="false">browser</button>
+                            </form>
+                        </td>
+                    </tr>
                     {{end}}
                 </tbody>
             </table>

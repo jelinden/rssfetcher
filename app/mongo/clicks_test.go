@@ -240,3 +240,39 @@ func TestFillDaily(t *testing.T) {
 		}
 	}
 }
+
+func TestMatchUserAgentRule(t *testing.T) {
+	rules := []domain.UserAgentRule{
+		{Pattern: "weirdbrowser", Name: "MyBrowser", IsBot: false},
+		{Pattern: "", Name: "empty-pattern", IsBot: true}, // skipped, never matches
+	}
+	name, isBot, ok := matchUserAgentRule("Some WeirdBrowser/1.0 thing", rules)
+	if !ok || name != "MyBrowser" || isBot {
+		t.Errorf("match = (%q, %v, %v), want (MyBrowser, false, true)", name, isBot, ok)
+	}
+	if _, _, ok := matchUserAgentRule("nothing to see here", rules); ok {
+		t.Error("an unmatched UA should not match any rule")
+	}
+}
+
+func TestSaveAndListUserAgentRules(t *testing.T) {
+	store := testStore(t)
+	ctx := context.Background()
+
+	if err := store.SaveUserAgentRule(ctx, "WeirdBrowser/1.0", "MyBrowser", false); err != nil {
+		t.Fatalf("save: %v", err)
+	}
+	rules, err := store.UserAgentRules(ctx)
+	if err != nil {
+		t.Fatalf("list: %v", err)
+	}
+	if len(rules) != 1 {
+		t.Fatalf("rules = %+v, want one", rules)
+	}
+	if rules[0].Pattern != "WeirdBrowser/1.0" || rules[0].Name != "MyBrowser" || rules[0].IsBot {
+		t.Errorf("rule = %+v, want the saved values", rules[0])
+	}
+	if err := store.SaveUserAgentRule(ctx, "   ", "x", true); err == nil {
+		t.Error("a blank pattern should be rejected")
+	}
+}

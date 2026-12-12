@@ -284,3 +284,74 @@ func TestParseDays(t *testing.T) {
 		}
 	}
 }
+
+func TestClassifyUserAgentRoute(t *testing.T) {
+	store := newFakeStore()
+	c := authenticatedClient(t, store)
+
+	rec := c.post("/analytics/classify", map[string]string{
+		"userAgent": "WeirdBrowser/1.0",
+		"name":      "MyBrowser",
+		"isBot":     "false",
+	})
+	if rec.Code != http.StatusSeeOther {
+		t.Fatalf("status = %d, want 303 back to the analytics page", rec.Code)
+	}
+	if len(store.savedRules) != 1 {
+		t.Fatalf("saved rules = %+v, want exactly one", store.savedRules)
+	}
+	rule := store.savedRules[0]
+	if rule.Pattern != "WeirdBrowser/1.0" || rule.Name != "MyBrowser" || rule.IsBot {
+		t.Errorf("saved rule = %+v, want the posted UA / name / browser verdict", rule)
+	}
+}
+
+func TestClassifyUserAgentBotVerdict(t *testing.T) {
+	store := newFakeStore()
+	c := authenticatedClient(t, store)
+
+	c.post("/analytics/classify", map[string]string{
+		"userAgent": "MysteryCrawler/2.0",
+		"name":      "Mystery",
+		"isBot":     "true",
+	})
+	if len(store.savedRules) != 1 || !store.savedRules[0].IsBot {
+		t.Errorf("saved rules = %+v, want one marked as a bot", store.savedRules)
+	}
+}
+
+func TestClassifyUserAgentRequiresAuth(t *testing.T) {
+	store := newFakeStore()
+	c := newClient(t, testHandler(t, store))
+	// Pick up a pre-auth CSRF token and cookie first, so the request gets past
+	// the CSRF middleware and actually reaches the auth check.
+	c.get("/login/")
+
+	rec := c.post("/analytics/classify", map[string]string{
+		"userAgent": "x/1.0", "name": "y", "isBot": "true",
+	})
+	if rec.Code != http.StatusSeeOther {
+		t.Fatalf("status = %d, want a redirect to login", rec.Code)
+	}
+	if loc := rec.Header().Get("Location"); !strings.Contains(loc, "/login/") {
+		t.Errorf("Location = %q, want the login page", loc)
+	}
+	if len(store.savedRules) != 0 {
+		t.Errorf("saved rules = %+v, want none", store.savedRules)
+	}
+}
+
+func TestClassifyUserAgentNeedsName(t *testing.T) {
+	store := newFakeStore()
+	c := authenticatedClient(t, store)
+
+	rec := c.post("/analytics/classify", map[string]string{
+		"userAgent": "x/1.0", "name": "  ", "isBot": "true",
+	})
+	if rec.Code != http.StatusBadRequest {
+		t.Errorf("status = %d, want 400 when the name is blank", rec.Code)
+	}
+	if len(store.savedRules) != 0 {
+		t.Errorf("saved rules = %+v, want none", store.savedRules)
+	}
+}

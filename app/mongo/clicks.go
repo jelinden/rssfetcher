@@ -89,7 +89,11 @@ func (s *Store) ClickAnalytics(ctx context.Context, days int) (domain.ClickAnaly
 		return out, err
 	}
 
-	clients, unknown, botTotal, err := s.clientTraffic(ctx, col, inRange)
+	rules, err := s.UserAgentRules(ctx)
+	if err != nil {
+		return out, err
+	}
+	clients, unknown, botTotal, err := s.clientTraffic(ctx, col, inRange, rules)
 	if err != nil {
 		return out, err
 	}
@@ -113,7 +117,7 @@ type userAgentCount struct {
 // first), the unrecognised user agents (most first) and the total bot clicks.
 // Grouping by agent server-side keeps this bounded by the number of distinct
 // agents, not by the number of clicks.
-func (s *Store) clientTraffic(ctx context.Context, col *mongo.Collection, inRange bson.M) (clients []domain.ClickCount, unknown []domain.ClickCount, botTotal int64, err error) {
+func (s *Store) clientTraffic(ctx context.Context, col *mongo.Collection, inRange bson.M, rules []domain.UserAgentRule) (clients []domain.ClickCount, unknown []domain.ClickCount, botTotal int64, err error) {
 	ctx, cancel := s.opCtx(ctx)
 	defer cancel()
 
@@ -135,6 +139,13 @@ func (s *Store) clientTraffic(ctx context.Context, col *mongo.Collection, inRang
 	perClient := map[string]int64{}
 	for _, row := range rows {
 		name, isBot, known := classifyClient(row.UserAgent)
+		// An agent the built-in tables do not recognise may still have an
+		// operator-supplied rule; that wins over leaving it unclassified.
+		if !known {
+			if rname, rbot, ok := matchUserAgentRule(row.UserAgent, rules); ok {
+				name, isBot, known = rname, rbot, true
+			}
+		}
 		if isBot {
 			botTotal += row.Count
 		}
@@ -235,6 +246,66 @@ func classifyClient(ua string) (name string, isBot bool, known bool) {
 		}
 	}
 	return "", false, false
+}
+
+// matchUserAgentRule reports whether an operator-supplied rule matches a user
+// agent (case-insensitive substring), and the name / crawler verdict to apply.
+func matchUserAgentRule(ua string, rules []domain.UserAgentRule) (name string, isBot bool, ok bool) {
+	lower := strings.ToLower(ua)
+	for _, rule := range rules {
+		if rule.Pattern == "" {
+			continue
+		}
+		if strings.Contains(lower, strings.ToLower(rule.Pattern)) {
+			return rule.Name, rule.IsBot, true
+		}
+	}
+	return "", false, false
+}
+
+// UserAgentRules lists the operator-supplied classifications, oldest first.
+func (s *Store) UserAgentRules(ctx context.Context) ([]domain.UserAgentRule, error) {
+	ctx, cancel := s.opCtx(ctx)
+	defer cancel()
+
+	cursor, err := s.collection(userAgentCollection).Find(ctx, bson.M{},
+		options.Find().SetSort(bson.D{{Key: "createdAt", Value: 1}}))
+	if err != nil {
+		return nil, fmt.Errorf("mongo: list user agent rules: %w", err)
+	}
+	defer cursor.Close(ctx)
+
+	rules := []domain.UserAgentRule{}
+	if err := cursor.All(ctx, &rules); err != nil {
+		return nil, fmt.Errorf("mongo: decode user agent rules: %w", err)
+	}
+	return rules, nil
+}
+
+// SaveUserAgentRule records a classification for a user agent. The pattern is
+// matched case-insensitively as a substring, so one rule can cover a family of
+// agents as well as a single exact one.
+func (s *Store) SaveUserAgentRule(ctx context.Context, pattern, name string, isBot bool) error {
+	pattern = strings.TrimSpace(pattern)
+	name = strings.TrimSpace(name)
+	if pattern == "" || name == "" {
+		return fmt.Errorf("mongo: a user agent rule needs both a pattern and a name")
+	}
+	rule := domain.UserAgentRule{
+		ID:        bson.NewObjectID(),
+		Pattern:   pattern,
+		Name:      name,
+		IsBot:     isBot,
+		CreatedAt: time.Now().UTC(),
+	}
+
+	ctx, cancel := s.opCtx(ctx)
+	defer cancel()
+
+	if _, err := s.collection(userAgentCollection).InsertOne(ctx, rule); err != nil {
+		return fmt.Errorf("mongo: save user agent rule: %w", err)
+	}
+	return nil
 }
 
 // clickLabelCount is the shape of a "$group by one field" result.

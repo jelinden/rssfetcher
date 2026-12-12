@@ -34,6 +34,11 @@ const (
 	// process only reads them, for the analytics page.
 	clickCollection = "clickcollection"
 
+	// userAgentCollection holds operator-supplied classifications for user
+	// agents the built-in tables do not recognise; saved from the analytics
+	// page and applied when the clicks are aggregated.
+	userAgentCollection = "useragentcollection"
+
 	// opTimeout bounds every single database operation. Without it a request
 	// (or a fetch cycle) could block forever when MongoDB stalls.
 	opTimeout = 10 * time.Second

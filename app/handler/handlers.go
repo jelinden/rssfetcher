@@ -42,6 +42,10 @@ type Store interface {
 	// ClickAnalytics aggregates the click events the news site records, for
 	// the analytics page. days is the range the page looks at.
 	ClickAnalytics(ctx context.Context, days int) (domain.ClickAnalytics, error)
+	// Operator-supplied user agent classifications, saved from the analytics
+	// page and applied when the clicks are aggregated.
+	UserAgentRules(ctx context.Context) ([]domain.UserAgentRule, error)
+	SaveUserAgentRule(ctx context.Context, pattern, name string, isBot bool) error
 
 	// Credentials and login sessions.
 	VerifyAdminPassword(ctx context.Context, username, password string) (domain.AdminUser, error)
@@ -105,6 +109,7 @@ func (h *Handler) Routes() http.Handler {
 	mux.HandleFunc("/", h.notFound)
 	mux.Handle("/view/", h.requireAuth(h.method(http.MethodGet, h.ViewHandler)))
 	mux.Handle("/analytics/", h.requireAuth(h.method(http.MethodGet, h.AnalyticsHandler)))
+	mux.Handle("/analytics/classify", h.requireAuth(h.method(http.MethodPost, h.ClassifyUserAgent)))
 	mux.Handle("/edit/", h.requireAuth(h.method(http.MethodGet, h.EditHandler)))
 	mux.Handle("/delete/", h.requireAuth(h.method(http.MethodPost, h.RemoveHandler)))
 	mux.Handle("/check/", h.requireAuth(h.method(http.MethodPost, h.CheckHandler)))
@@ -273,6 +278,32 @@ func parseDays(raw string) int {
 	default:
 		return 30
 	}
+}
+
+// ClassifyUserAgent saves an operator classification for a user agent that the
+// built-in tables do not recognise. The analytics page offers it per unrecognised
+// agent, so a crawler (or a real browser) can be named without a code change.
+func (h *Handler) ClassifyUserAgent(w http.ResponseWriter, r *http.Request) {
+	if err := r.ParseForm(); err != nil {
+		http.Error(w, "invalid form data", http.StatusBadRequest)
+		return
+	}
+	userAgent := strings.TrimSpace(r.FormValue("userAgent"))
+	name := strings.TrimSpace(r.FormValue("name"))
+	isBot := r.FormValue("isBot") == "true"
+	if userAgent == "" || name == "" {
+		http.Error(w, "a name is required to classify a user agent", http.StatusBadRequest)
+		return
+	}
+	if err := h.store.SaveUserAgentRule(r.Context(), userAgent, name, isBot); err != nil {
+		h.fail(w, r, "saving the user agent rule", err)
+		return
+	}
+	verdict := "a browser"
+	if isBot {
+		verdict = "a bot"
+	}
+	http.Redirect(w, r, "/analytics/?flash="+url.QueryEscape("saved \""+name+"\" as "+verdict), http.StatusSeeOther)
 }
 
 // Chart geometry. The SVG uses a fixed viewBox (chartViewW wide) and the bars

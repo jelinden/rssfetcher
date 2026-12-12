@@ -55,13 +55,17 @@ type fakeStore struct {
 	checkItems     int
 	checkUnchanged bool
 
-	feedsErr       error
-	feedErr        error
-	saveErr        error
-	verifyErr      error
-	analytics      domain.ClickAnalytics
-	analyticsErr   error
-	analyticsDays  int // the range the last ClickAnalytics call asked for
+	feedsErr      error
+	feedErr       error
+	saveErr       error
+	verifyErr     error
+	analytics     domain.ClickAnalytics
+	analyticsErr  error
+	analyticsDays int // the range the last ClickAnalytics call asked for
+
+	userAgentRules []domain.UserAgentRule
+	saveRuleErr    error
+	savedRules     []domain.UserAgentRule
 	savedFeeds     []domain.FeedInput
 	savedCats      []rss.Category
 	savedSubs      []rss.SubCategory
@@ -238,6 +242,20 @@ func (f *fakeStore) ClickAnalytics(ctx context.Context, days int) (domain.ClickA
 		return domain.ClickAnalytics{}, f.analyticsErr
 	}
 	return f.analytics, nil
+}
+
+func (f *fakeStore) UserAgentRules(ctx context.Context) ([]domain.UserAgentRule, error) {
+	return f.userAgentRules, nil
+}
+
+func (f *fakeStore) SaveUserAgentRule(ctx context.Context, pattern, name string, isBot bool) error {
+	if f.saveRuleErr != nil {
+		return f.saveRuleErr
+	}
+	rule := domain.UserAgentRule{ID: bson.NewObjectID(), Pattern: pattern, Name: name, IsBot: isBot}
+	f.savedRules = append(f.savedRules, rule)
+	f.userAgentRules = append(f.userAgentRules, rule)
+	return nil
 }
 
 func (f *fakeStore) VerifyAdminPassword(ctx context.Context, username, password string) (domain.AdminUser, error) {
