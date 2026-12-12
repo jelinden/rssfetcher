@@ -167,11 +167,12 @@ func (s *Store) EnsureIndexes(ctx context.Context) error {
 		namedIndex(feedCollection, "idx_removed", bson.D{{Key: "removed", Value: 1}}, nil),
 		namedIndex(categoryCollection, "uniq_categoryName", bson.D{{Key: "categoryName", Value: 1}}, func(o *options.IndexOptionsBuilder) { o.SetUnique(true) }),
 		namedIndex(subCategoryCollection, "uniq_subCategory", bson.D{{Key: "subCategory", Value: 1}}, func(o *options.IndexOptionsBuilder) { o.SetUnique(true) }),
-		// The analytics page aggregates clicks by time and by item; the writer
-		// (newsfeedreader) creates the same indexes, and creating them here too
-		// keeps a read-only instance of this binary from querying without them.
-		namedIndex(clickCollection, "idx_clicks_at", bson.D{{Key: "at", Value: -1}}, nil),
-		namedIndex(clickCollection, "idx_clicks_itemId_at", bson.D{{Key: "itemId", Value: 1}, {Key: "at", Value: -1}}, nil),
+		// NOTE: no index is created for clickcollection. newsfeedreader - the
+		// only writer of click events - owns that collection and creates its
+		// indexes; recreating them here under different names would trip the
+		// name check below on every start (an equivalent index already exists
+		// under newsfeedreader's name), and the fetcher never reads clicks in a
+		// way that needs an index of its own to be correct.
 	}
 	indexes = append(indexes, s.authIndexes()...)
 
