@@ -1,5 +1,5 @@
-# github.com/PuerkitoBio/goquery v1.13.0
-## explicit; go 1.25.0
+# github.com/PuerkitoBio/goquery v1.14.0
+## explicit; go 1.26.0
 github.com/PuerkitoBio/goquery
 # github.com/andybalholm/cascadia v1.3.5
 ## explicit; go 1.25.0
@@ -7,7 +7,7 @@ github.com/andybalholm/cascadia
 # github.com/axgle/mahonia v0.0.0-20180208002826-3358181d7394
 ## explicit
 github.com/axgle/mahonia
-# github.com/klauspost/compress v1.20.3
+# github.com/klauspost/compress v1.20.5
 ## explicit; go 1.25
 github.com/klauspost/compress
 github.com/klauspost/compress/fse
@@ -24,13 +24,13 @@ github.com/klauspost/compress/zstd/internal/xxhash
 # github.com/xdg-go/scram v1.4.0
 ## explicit; go 1.24
 github.com/xdg-go/scram
-# github.com/xdg-go/stringprep v1.0.4
-## explicit; go 1.11
+# github.com/xdg-go/stringprep v1.0.5
+## explicit; go 1.18
 github.com/xdg-go/stringprep
 # github.com/youmark/pkcs8 v0.0.0-20240726163527-a2c0da244d78
 ## explicit; go 1.17
 github.com/youmark/pkcs8
-# go.mongodb.org/mongo-driver/v2 v2.10.0
+# go.mongodb.org/mongo-driver/v2 v2.11.0
 ## explicit; go 1.25.0
 go.mongodb.org/mongo-driver/v2/bson
 go.mongodb.org/mongo-driver/v2/event
@@ -82,20 +82,24 @@ go.mongodb.org/mongo-driver/v2/x/mongo/driver/ocsp
 go.mongodb.org/mongo-driver/v2/x/mongo/driver/session
 go.mongodb.org/mongo-driver/v2/x/mongo/driver/topology
 go.mongodb.org/mongo-driver/v2/x/mongo/driver/wiremessage
-# golang.org/x/crypto v0.59.0
+# golang.org/x/crypto v0.61.0
 ## explicit; go 1.26.0
 golang.org/x/crypto/ocsp
 golang.org/x/crypto/pbkdf2
 golang.org/x/crypto/scrypt
-# golang.org/x/net v0.62.0
+# golang.org/x/net v0.65.0
 ## explicit; go 1.26.0
 golang.org/x/net/html
 golang.org/x/net/html/atom
+golang.org/x/net/idna
+golang.org/x/net/publicsuffix
 # golang.org/x/sync v0.25.0
 ## explicit; go 1.26.0
 golang.org/x/sync/errgroup
 golang.org/x/sync/singleflight
-# golang.org/x/text v0.44.0
+# golang.org/x/text v0.45.0
 ## explicit; go 1.26.0
+golang.org/x/text/secure/bidirule
 golang.org/x/text/transform
+golang.org/x/text/unicode/bidi
 golang.org/x/text/unicode/norm
