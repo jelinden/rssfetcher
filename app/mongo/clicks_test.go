@@ -169,28 +169,33 @@ func TestClickAnalyticsClampsRange(t *testing.T) {
 	}
 }
 
-// TestClassifyUserAgent pins the crawler detection against real user agents,
-// including the three the site actually sees.
-func TestClassifyUserAgent(t *testing.T) {
+// TestClassifyClient pins the client detection against real user agents,
+// including the crawlers the site actually sees and the human browsers that
+// must be told apart from them.
+func TestClassifyClient(t *testing.T) {
 	cases := []struct {
 		ua    string
 		name  string
 		isBot bool
+		known bool
 	}{
-		{"OAI-SearchBot/1.4; +https://openai.com/searchbot", "OpenAI", true},
-		{"Bytespider; spider-feedback@bytedance.com", "ByteDance", true},
-		{"PetalBot;+https://webmaster.petalsearch.com/site/petalbot)", "Huawei Petal", true},
-		{"Mozilla/5.0 (compatible; Googlebot/2.1; +http://www.google.com/bot.html)", "Google", true},
-		{"Mozilla/5.0 (compatible; bingbot/2.0; +http://www.bing.com/bingbot.htm)", "Bing / Microsoft", true},
-		{"SomeRandomCrawler/1.0", "Other bots", true},
-		{"Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36", "", false},
-		{"Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.0 Mobile/15E148 Safari/604.1", "", false},
-		{"", "", false},
+		{"OAI-SearchBot/1.4; +https://openai.com/searchbot", "OpenAI", true, true},
+		{"Bytespider; spider-feedback@bytedance.com", "ByteDance", true, true},
+		{"PetalBot;+https://webmaster.petalsearch.com/site/petalbot)", "Huawei Petal", true, true},
+		{"RiverBot/1.0 (+https://river.ai/bot)", "River", true, true},
+		{"Mozilla/5.0 (compatible; Googlebot/2.1; +http://www.google.com/bot.html)", "Google", true, true},
+		{"SomeRandomCrawler/1.0", "", true, false}, // crawler-shaped but unnamed
+		{"Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36", "Chrome", false, true},
+		{"Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.0 Mobile/15E148 Safari/604.1", "Safari", false, true},
+		{"Mozilla/5.0 (Windows NT 10.0; Win64; x64; rv:121.0) Gecko/20100101 Firefox/121.0", "Firefox", false, true},
+		{"Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36 Edg/120.0.0.0", "Edge", false, true},
+		{"SomeTotallyUnknownThing/2.0", "", false, false}, // matched nothing
+		{"", "", false, false},
 	}
 	for _, tc := range cases {
-		name, isBot := classifyUserAgent(tc.ua)
-		if name != tc.name || isBot != tc.isBot {
-			t.Errorf("classifyUserAgent(%q) = (%q, %v), want (%q, %v)", tc.ua, name, isBot, tc.name, tc.isBot)
+		name, isBot, known := classifyClient(tc.ua)
+		if name != tc.name || isBot != tc.isBot || known != tc.known {
+			t.Errorf("classifyClient(%q) = (%q, %v, %v), want (%q, %v, %v)", tc.ua, name, isBot, known, tc.name, tc.isBot, tc.known)
 		}
 	}
 }

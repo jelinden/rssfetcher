@@ -89,11 +89,12 @@ func (s *Store) ClickAnalytics(ctx context.Context, days int) (domain.ClickAnaly
 		return out, err
 	}
 
-	botTraffic, botTotal, err := s.botTraffic(ctx, col, inRange)
+	clients, unknown, botTotal, err := s.clientTraffic(ctx, col, inRange)
 	if err != nil {
 		return out, err
 	}
-	out.BotTraffic = botTraffic
+	out.Clients = clients
+	out.Unknown = unknown
 	out.BotTotal = botTotal
 	out.HumanTotal = out.InRange - botTotal
 	return out, nil
@@ -105,12 +106,14 @@ type userAgentCount struct {
 	Count     int64  `bson:"count"`
 }
 
-// botTraffic groups the range's clicks by user agent and classifies each agent
-// as a known crawler (or "Other bots") or a human. It returns the per-bot
-// counts, most clicked bot first, and the total number of bot clicks. Grouping
-// by agent server-side keeps this bounded by the number of distinct agents,
-// not by the number of clicks.
-func (s *Store) botTraffic(ctx context.Context, col *mongo.Collection, inRange bson.M) ([]domain.ClickCount, int64, error) {
+// clientTraffic groups the range's clicks by user agent and sorts each agent
+// into the client tables: named crawlers and named human browsers are summed
+// by name, while anything unrecognised is kept as its raw user agent so the
+// page can list it for inspection. It returns the per-client counts (most
+// first), the unrecognised user agents (most first) and the total bot clicks.
+// Grouping by agent server-side keeps this bounded by the number of distinct
+// agents, not by the number of clicks.
+func (s *Store) clientTraffic(ctx context.Context, col *mongo.Collection, inRange bson.M) (clients []domain.ClickCount, unknown []domain.ClickCount, botTotal int64, err error) {
 	ctx, cancel := s.opCtx(ctx)
 	defer cancel()
 
@@ -120,32 +123,35 @@ func (s *Store) botTraffic(ctx context.Context, col *mongo.Collection, inRange b
 		{{Key: "$sort", Value: bson.M{"count": -1}}},
 	})
 	if err != nil {
-		return nil, 0, fmt.Errorf("mongo: aggregate clicks by user agent: %w", err)
+		return nil, nil, 0, fmt.Errorf("mongo: aggregate clicks by user agent: %w", err)
 	}
 	defer cursor.Close(ctx)
 
 	var rows []userAgentCount
 	if err := cursor.All(ctx, &rows); err != nil {
-		return nil, 0, fmt.Errorf("mongo: decode user agent aggregates: %w", err)
+		return nil, nil, 0, fmt.Errorf("mongo: decode user agent aggregates: %w", err)
 	}
 
-	perBot := map[string]int64{}
-	var botTotal int64
+	perClient := map[string]int64{}
 	for _, row := range rows {
-		name, isBot := classifyUserAgent(row.UserAgent)
-		if !isBot {
-			continue
+		name, isBot, known := classifyClient(row.UserAgent)
+		if isBot {
+			botTotal += row.Count
 		}
-		perBot[name] += row.Count
-		botTotal += row.Count
+		if known {
+			perClient[name] += row.Count
+		} else {
+			unknown = append(unknown, domain.ClickCount{Label: row.UserAgent, Count: row.Count})
+		}
 	}
 
-	out := make([]domain.ClickCount, 0, len(perBot))
-	for name, count := range perBot {
-		out = append(out, domain.ClickCount{Label: name, Count: count})
+	clients = make([]domain.ClickCount, 0, len(perClient))
+	for name, count := range perClient {
+		clients = append(clients, domain.ClickCount{Label: name, Count: count})
 	}
-	sort.Slice(out, func(i, j int) bool { return out[i].Count > out[j].Count })
-	return out, botTotal, nil
+	sort.Slice(clients, func(i, j int) bool { return clients[i].Count > clients[j].Count })
+	sort.Slice(unknown, func(i, j int) bool { return unknown[i].Count > unknown[j].Count })
+	return clients, unknown, botTotal, nil
 }
 
 // knownBots maps a friendly name to the user-agent substrings (matched
@@ -157,6 +163,7 @@ var knownBots = []struct {
 }{
 	{"OpenAI", []string{"oai-searchbot", "oai-", "gptbot", "chatgpt-user"}},
 	{"Anthropic", []string{"claudebot", "claude-", "anthropic"}},
+	{"River", []string{"riverbot", "river.ai"}},
 	{"Google", []string{"googlebot", "google-inspectiontool", "googleother", "google-read-aloud"}},
 	{"Bing / Microsoft", []string{"bingbot", "bingpreview", "msnbot"}},
 	{"ByteDance", []string{"bytespider", "bytedance"}},
@@ -185,24 +192,49 @@ var genericBotMarkers = []string{
 	"archive", "scanner", "checker", "harvest", "fetcher",
 }
 
-// classifyUserAgent reports whether a user agent is a crawler, and under which
-// name. An agent that looks like a crawler but is not in the table is grouped
-// as "Other bots".
-func classifyUserAgent(ua string) (name string, isBot bool) {
+// humanBrowsers maps a browser name to the user-agent substrings (matched
+// case-insensitively) that identify it. Order matters: Edge and Opera agents
+// also carry "chrome/", and Chrome ones also carry "safari/", so the more
+// specific signatures have to be checked first.
+var humanBrowsers = []struct {
+	Name     string
+	Contains []string
+}{
+	{"Edge", []string{"edg/", "edga/", "edgios/", "microsoft edge"}},
+	{"Opera", []string{"opr/", "opera"}},
+	{"Samsung Internet", []string{"samsungbrowser"}},
+	{"Firefox", []string{"firefox/", "fxios/"}},
+	{"Chrome", []string{"chrome/", "crios/"}},
+	{"Safari", []string{"safari/"}},
+	{"Internet Explorer", []string{"msie", "trident"}},
+}
+
+// classifyClient sorts a user agent into a client: a named crawler, a named
+// human browser, or neither. The third result reports whether the agent was
+// recognised at all - an unrecognised agent (crawler-shaped or not) is listed
+// raw on the analytics page so the operator can judge it by hand.
+func classifyClient(ua string) (name string, isBot bool, known bool) {
 	lower := strings.ToLower(ua)
 	for _, bot := range knownBots {
 		for _, pattern := range bot.Contains {
 			if strings.Contains(lower, pattern) {
-				return bot.Name, true
+				return bot.Name, true, true
 			}
 		}
 	}
 	for _, marker := range genericBotMarkers {
 		if strings.Contains(lower, marker) {
-			return "Other bots", true
+			return "", true, false
 		}
 	}
-	return "", false
+	for _, browser := range humanBrowsers {
+		for _, pattern := range browser.Contains {
+			if strings.Contains(lower, pattern) {
+				return browser.Name, false, true
+			}
+		}
+	}
+	return "", false, false
 }
 
 // clickLabelCount is the shape of a "$group by one field" result.

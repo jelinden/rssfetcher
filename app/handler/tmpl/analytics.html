@@ -105,25 +105,40 @@
             </div>
         </div>
 
-        <h2>Bots vs humans</h2>
+        <h2>Traffic by client</h2>
         <p class="summary">
             <span class="status ok">{{.HumanTotal}} human</span>
             <span class="status never">{{.BotTotal}} from bots</span>
             <span class="muted">of {{.InRange}} in the last {{.Days}} days</span>
         </p>
-        {{if .BotTraffic}}
+        {{if .Clients}}
         <div class="table-scroll">
             <table class="analytics">
-                <thead><tr><th>bot</th><th class="num">clicks</th></tr></thead>
+                <thead><tr><th>client</th><th class="num">clicks</th></tr></thead>
                 <tbody>
-                    {{range .BotTraffic}}
+                    {{range .Clients}}
                     <tr><td>{{.Label}}</td><td class="num">{{.Count}}</td></tr>
                     {{end}}
                 </tbody>
             </table>
         </div>
         {{else}}
-        <p class="muted">No bot traffic in this range.</p>
+        <p class="muted">No clicks recorded in this range.</p>
+        {{end}}
+
+        {{if .Unknown}}
+        <h2>Unrecognised user agents</h2>
+        <p class="hint">These matched neither a known bot nor a known browser. Read them and decide whether each is a crawler or a real browser; recognised ones can then be added to the client tables.</p>
+        <div class="table-scroll">
+            <table class="analytics">
+                <thead><tr><th>user agent</th><th class="num">clicks</th></tr></thead>
+                <tbody>
+                    {{range .Unknown}}
+                    <tr><td class="break">{{.Label}}</td><td class="num">{{.Count}}</td></tr>
+                    {{end}}
+                </tbody>
+            </table>
+        </div>
         {{end}}
 
         <h2>Recent clicks</h2>

@@ -76,11 +76,16 @@ type ClickAnalytics struct {
 	// Recent is the newest clicks, most recent first.
 	Recent []ClickEvent
 
-	// BotTraffic is the per-bot click counts in the range, most clicked bot
-	// first. Bots here are the crawlers that follow the site's links (search
-	// and AI crawlers among them); their hits on /go/ are recorded as clicks
-	// like any other, so the page separates them out.
-	BotTraffic []ClickCount
+	// Clients is the per-client click counts in the range, most clicked
+	// first. It mixes the crawlers that follow the site's links (search and AI
+	// bots among them) with the human browsers that clicked, so one table shows
+	// where the traffic really comes from.
+	Clients []ClickCount
+	// Unknown lists the user agents that matched neither a known bot nor a
+	// known browser, each with its click count. The page shows them raw so the
+	// operator can decide whether each one is a crawler or a real browser and
+	// then add it to the tables in app/mongo/clicks.go.
+	Unknown []ClickCount
 	// BotTotal and HumanTotal split the range's clicks by whether the visitor
 	// was a crawler; HumanTotal = InRange - BotTotal.
 	BotTotal   int64

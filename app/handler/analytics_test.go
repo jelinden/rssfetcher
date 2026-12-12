@@ -39,9 +39,14 @@ func sampleAnalytics() domain.ClickAnalytics {
 		TopSources:    []domain.ClickCount{{Label: "Example", Count: 20}},
 		TopCategories: []domain.ClickCount{{Label: "Tech", Count: 15}},
 		Languages:     []domain.ClickCount{{Label: "en", Count: 40}},
-		BotTraffic:    []domain.ClickCount{{Label: "OpenAI", Count: 7}},
-		BotTotal:      7,
-		HumanTotal:    33, Daily: []domain.ClickCount{
+		Clients: []domain.ClickCount{
+			{Label: "OpenAI", Count: 7},
+			{Label: "Chrome", Count: 20},
+			{Label: "Safari", Count: 11},
+		},
+		Unknown:    []domain.ClickCount{{Label: "WeirdBrowser/1.0", Count: 2}},
+		BotTotal:   7,
+		HumanTotal: 33, Daily: []domain.ClickCount{
 			{Label: yesterday, Count: 5},
 			{Label: today, Count: 3},
 		},
@@ -84,9 +89,12 @@ func TestAnalyticsHandlerRenders(t *testing.T) {
 		// The daily chart is plain SVG: the UI runs no JavaScript.
 		"<svg",
 		"<rect",
-		// The bot split and the per-bot table.
+		// The client split, the per-client table and the unrecognised list.
 		"from bots",
 		"OpenAI",
+		"Chrome",
+		"Unrecognised user agents",
+		"WeirdBrowser/1.0",
 		// The range selector.
 		`href="/analytics/?days=7"`,
 		`href="/analytics/?days=90"`,
