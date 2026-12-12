@@ -38,6 +38,10 @@ type Store interface {
 	SaveCategory(ctx context.Context, cat rss.Category) error
 	SaveSubCategory(ctx context.Context, sub rss.SubCategory) error
 
+	// ClickAnalytics aggregates the click events the news site records, for
+	// the analytics page. days is the range the page looks at.
+	ClickAnalytics(ctx context.Context, days int) (domain.ClickAnalytics, error)
+
 	// Credentials and login sessions.
 	VerifyAdminPassword(ctx context.Context, username, password string) (domain.AdminUser, error)
 	CreateSession(ctx context.Context, userID bson.ObjectID, username string, ttl time.Duration) (string, domain.Session, error)
@@ -99,6 +103,7 @@ func (h *Handler) Routes() http.Handler {
 	// Authenticated.
 	mux.HandleFunc("/", h.notFound)
 	mux.Handle("/view/", h.requireAuth(h.method(http.MethodGet, h.ViewHandler)))
+	mux.Handle("/analytics/", h.requireAuth(h.method(http.MethodGet, h.AnalyticsHandler)))
 	mux.Handle("/edit/", h.requireAuth(h.method(http.MethodGet, h.EditHandler)))
 	mux.Handle("/delete/", h.requireAuth(h.method(http.MethodPost, h.RemoveHandler)))
 	mux.Handle("/check/", h.requireAuth(h.method(http.MethodPost, h.CheckHandler)))
@@ -234,6 +239,82 @@ func (h *Handler) EditHandler(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	h.render(w, "edit", page)
+}
+
+// AnalyticsHandler renders the click analytics page: what has been clicked on
+// the news site, how often, and from where. The click events are written by
+// newsfeedreader (the public site) to the clickcollection; this page only reads
+// them.
+func (h *Handler) AnalyticsHandler(w http.ResponseWriter, r *http.Request) {
+	days := parseDays(r.URL.Query().Get("days"))
+	analytics, err := h.store.ClickAnalytics(r.Context(), days)
+	if err != nil {
+		h.fail(w, r, "loading click analytics", err)
+		return
+	}
+	page := domain.AnalyticsPage{
+		Page:           h.page(w, r, "Analytics"),
+		ClickAnalytics: analytics,
+		DaysAvailable:  []int{7, 30, 90},
+	}
+	page.Chart, page.MaxCount = buildChart(analytics.Daily)
+	h.render(w, "analytics", page)
+}
+
+// parseDays keeps the range selector to the offered choices; anything else -
+// an absent, malformed or absurd ?days= - is the default range.
+func parseDays(raw string) int {
+	switch raw {
+	case "7":
+		return 7
+	case "90":
+		return 90
+	default:
+		return 30
+	}
+}
+
+// Chart geometry, in SVG user units. The chart scales with its container
+// (viewBox), so these are proportions, not pixels.
+const (
+	chartSlot  = 20 // one day: bar width plus the gap to the next day
+	chartPlotH = 100
+)
+
+// buildChart turns the daily counts into bars with their geometry measured.
+// The admin UI runs no JavaScript (its CSP allows none), so the template only
+// places what is computed here. The busiest day defines the scale; a day with
+// clicks but no share of the maximum still gets a bar one unit tall, so a
+// quiet day is visible rather than invisible.
+func buildChart(daily []domain.ClickCount) (bars []domain.ChartBar, maxCount int64) {
+	for _, day := range daily {
+		if day.Count > maxCount {
+			maxCount = day.Count
+		}
+	}
+	// Aim for roughly seven labels no matter how many days are charted.
+	step := 1
+	if n := len(daily) / 7; n > 1 {
+		step = n
+	}
+	for i, day := range daily {
+		bar := domain.ChartBar{
+			Label:     day.Label,
+			Count:     day.Count,
+			X:         i*chartSlot + 2,
+			Width:     chartSlot - 4,
+			ShowLabel: i%step == 0 || i == len(daily)-1,
+		}
+		if day.Count > 0 && maxCount > 0 {
+			bar.Height = int(day.Count * chartPlotH / maxCount)
+			if bar.Height == 0 {
+				bar.Height = 1
+			}
+		}
+		bar.Y = chartPlotH - bar.Height
+		bars = append(bars, bar)
+	}
+	return bars, maxCount
 }
 
 func (h *Handler) RemoveHandler(w http.ResponseWriter, r *http.Request) {

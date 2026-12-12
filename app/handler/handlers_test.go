@@ -24,6 +24,8 @@ func TestRoutesRequireTheRightMethod(t *testing.T) {
 	}{
 		{http.MethodGet, "/view/", http.StatusOK},
 		{http.MethodPost, "/view/", http.StatusMethodNotAllowed},
+		{http.MethodGet, "/analytics/", http.StatusOK},
+		{http.MethodPost, "/analytics/", http.StatusMethodNotAllowed},
 		{http.MethodGet, "/delete/" + bson.NewObjectID().Hex(), http.StatusMethodNotAllowed},
 		{http.MethodGet, "/save/" + bson.NewObjectID().Hex(), http.StatusMethodNotAllowed},
 		{http.MethodGet, "/save/category", http.StatusMethodNotAllowed},

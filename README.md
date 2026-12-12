@@ -169,6 +169,29 @@ result the same way a cycle does - so the sequence fix URL → check → green b
 happens without waiting for the next interval. A check that fails increments
 `failures`, because it was an attempt.
 
+## Analytics
+
+`/analytics/` (in the nav, behind the login) shows what has been clicked on the
+news site. The click events are written by **newsfeedreader** - the public site
+- to the `clickcollection`, one document per click, with the item snapshot
+(title, link, source, language, category), the UTC timestamp, how the click was
+captured (`via: server` for the site's redirect endpoint, `via: client` for the
+browser's beacon), the uutispuro page and referrer, and the visitor's user agent
+and IP. This process only reads them; it never writes clicks.
+
+The page shows, for a selectable range (7, 30 or 90 days, default 30):
+
+* summary cards - all-time clicks, clicks in the range, clicks today (UTC),
+  distinct articles clicked, and the server/client capture split;
+* a daily bar chart (plain SVG - the admin UI runs no JavaScript);
+* the most clicked titles, sources, categories and languages in the range;
+* the newest individual clicks, with every field above, so a single click can
+  be inspected rather than only counted.
+
+Article links in the tables are rendered only when they are `http(s)` URLs, so
+a feed that stored something exotic in a link cannot turn the admin UI into a
+vector. Days with no clicks are drawn as zero-height gaps rather than hidden.
+
 ## Login
 
 The admin UI requires a session cookie. **Neither the username nor the password

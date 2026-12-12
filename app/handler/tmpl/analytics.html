@@ -1,0 +1,133 @@
+{{define "analytics"}}
+{{template "header" .}}
+        <h1>Click analytics</h1>
+        {{template "messages" .}}
+
+        <p class="summary">
+            <span class="muted">range:</span>
+            {{- range .DaysAvailable}}
+            {{- if eq . $.Days}}
+            <span class="status ok">{{.}} days</span>
+            {{- else}}
+            <a class="secondary" href="/analytics/?days={{.}}">{{.}} days</a>
+            {{- end}}
+            {{- end}}
+        </p>
+
+        <div class="cards">
+            <div class="card"><span class="card-value">{{.Total}}</span><span class="card-label">clicks all time</span></div>
+            <div class="card"><span class="card-value">{{.InRange}}</span><span class="card-label">in the last {{.Days}} days</span></div>
+            <div class="card"><span class="card-value">{{.Today}}</span><span class="card-label">today (UTC)</span></div>
+            <div class="card"><span class="card-value">{{.Unique}}</span><span class="card-label">articles clicked</span></div>
+            <div class="card"><span class="card-value">{{.Server}}<span class="muted"> / {{.Client}}</span></span><span class="card-label">server / client captures</span></div>
+        </div>
+
+        <h2>Clicks per day</h2>
+        {{if .Chart}}
+        <div class="table-scroll">
+            <svg class="chart" viewBox="0 0 {{mul (len .Chart) 20}} 122" role="img" aria-label="Clicks per day">
+                {{range .Chart}}
+                <rect x="{{.X}}" y="{{.Y}}" width="{{.Width}}" height="{{.Height}}" rx="2">
+                    <title>{{.Label}}: {{.Count}} clicks</title>
+                </rect>
+                {{- if .ShowLabel}}
+                <text class="chart-label" x="{{.X}}" y="116">{{.Label}}</text>
+                {{- end}}
+                {{end}}
+            </svg>
+        </div>
+        <p class="hint">Busiest day: {{.MaxCount}} clicks. Days are UTC; hover a bar for its exact count.</p>
+        {{else}}
+        <p class="muted">No clicks recorded yet.</p>
+        {{end}}
+
+        <h2>Most clicked titles</h2>
+        <div class="table-scroll">
+            <table class="analytics">
+                <thead><tr><th>title</th><th>source</th><th class="num">clicks</th></tr></thead>
+                <tbody>
+                    {{range .TopTitles}}
+                    <tr>
+                        <td>{{if .Link}}<a href="{{.Link}}" target="_blank" rel="noopener">{{.Title}}</a>{{else}}{{.Title}}{{end}}</td>
+                        <td>{{.Source}}</td>
+                        <td class="num">{{.Count}}</td>
+                    </tr>
+                    {{else}}
+                    <tr><td colspan="3" class="muted">Nothing clicked in this range.</td></tr>
+                    {{end}}
+                </tbody>
+            </table>
+        </div>
+
+        <div class="columns">
+            <div>
+                <h2>Sources</h2>
+                <div class="table-scroll">
+                    <table class="analytics">
+                        <thead><tr><th>source</th><th class="num">clicks</th></tr></thead>
+                        <tbody>
+                            {{range .TopSources}}
+                            <tr><td>{{.Label}}</td><td class="num">{{.Count}}</td></tr>
+                            {{else}}
+                            <tr><td class="muted">No data.</td></tr>
+                            {{end}}
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+            <div>
+                <h2>Categories</h2>
+                <div class="table-scroll">
+                    <table class="analytics">
+                        <thead><tr><th>category</th><th class="num">clicks</th></tr></thead>
+                        <tbody>
+                            {{range .TopCategories}}
+                            <tr><td>{{.Label}}</td><td class="num">{{.Count}}</td></tr>
+                            {{else}}
+                            <tr><td class="muted">No data.</td></tr>
+                            {{end}}
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+            <div>
+                <h2>Languages</h2>
+                <div class="table-scroll">
+                    <table class="analytics">
+                        <thead><tr><th>language</th><th class="num">clicks</th></tr></thead>
+                        <tbody>
+                            {{range .Languages}}
+                            <tr><td>{{.Label}}</td><td class="num">{{.Count}}</td></tr>
+                            {{else}}
+                            <tr><td class="muted">No data.</td></tr>
+                            {{end}}
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+        </div>
+
+        <h2>Recent clicks</h2>
+        <div class="table-scroll">
+            <table class="analytics">
+                <thead><tr><th>when (UTC)</th><th>title</th><th>source</th><th>via</th><th>page</th><th>referrer</th><th>user agent</th><th>ip</th></tr></thead>
+                <tbody>
+                    {{range .Recent}}
+                    <tr>
+                        <td class="nowrap">{{.At.Format "2006-01-02 15:04"}}</td>
+                        <td>{{if .Link}}<a href="{{.Link}}" target="_blank" rel="noopener">{{.Title}}</a>{{else}}{{.Title}}{{end}}</td>
+                        <td>{{.Source}}</td>
+                        <td><span class="status {{if eq .Via "server"}}ok{{else}}never{{end}}">{{.Via}}</span></td>
+                        <td class="break">{{.Page}}</td>
+                        <td class="break">{{.Referrer}}</td>
+                        <td class="break">{{.UserAgent}}</td>
+                        <td class="nowrap">{{.IP}}</td>
+                    </tr>
+                    {{else}}
+                    <tr><td colspan="8" class="muted">No clicks recorded yet.</td></tr>
+                    {{end}}
+                </tbody>
+            </table>
+        </div>
+{{template "footer" .}}
+{{end}}

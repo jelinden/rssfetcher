@@ -1,0 +1,108 @@
+package domain
+
+import (
+	"time"
+
+	"go.mongodb.org/mongo-driver/v2/bson"
+)
+
+// ClickEvent is one recorded click on a news title. The documents are written
+// by newsfeedreader (the public site) to the clickcollection; rssfetcher only
+// reads them, for the analytics page. The bson tags mirror the writer's
+// domain.ClickEvent - the two must be kept in sync by hand, as they live in
+// separate repositories.
+type ClickEvent struct {
+	ID     bson.ObjectID `bson:"_id"`
+	ItemID bson.ObjectID `bson:"itemId"`
+
+	Title    string `bson:"title"`
+	Link     string `bson:"link"`
+	Source   string `bson:"source"`
+	Language string `bson:"language"`
+	Category string `bson:"category"`
+
+	// At is when the click happened, in UTC.
+	At time.Time `bson:"at"`
+
+	// Via is "server" (the click passed through the site's redirect endpoint)
+	// or "client" (the browser's beacon reported it).
+	Via string `bson:"via"`
+
+	Page     string `bson:"page,omitempty"`
+	Referrer string `bson:"referrer,omitempty"`
+
+	UserAgent string `bson:"userAgent,omitempty"`
+	IP        string `bson:"ip,omitempty"`
+}
+
+// ClickCount is one row of a grouped list: a title, source, category, language
+// or day, and how many clicks it got.
+type ClickCount struct {
+	Label string `json:"label"`
+	Count int64  `json:"count"`
+}
+
+// ClickedItem is a "top title" row: one article and how often it was clicked.
+type ClickedItem struct {
+	ItemID bson.ObjectID `json:"itemId"`
+	Title  string        `json:"title"`
+	Link   string        `json:"link"`
+	Source string        `json:"source"`
+	Count  int64         `json:"count"`
+}
+
+// ClickAnalytics is everything the analytics page renders for one time range.
+// Total is the all-time count; everything else is scoped to the range.
+type ClickAnalytics struct {
+	Days  int       `json:"days"`
+	From  time.Time `json:"from"`
+	Total int64     `json:"total"`
+
+	InRange       int64 `json:"inRange"`
+	Today         int64 `json:"today"`
+	Unique        int64 `json:"unique"`
+	Server        int64 `json:"server"`
+	Client        int64 `json:"client"`
+	TopTitles     []ClickedItem
+	TopSources    []ClickCount
+	TopCategories []ClickCount
+	Languages     []ClickCount
+
+	// Daily holds one row per day of the range, oldest first, with Label as
+	// "2006-01-02" (UTC). Days without a click are included with Count 0, so
+	// the chart shows gaps instead of hiding them.
+	Daily []ClickCount
+
+	// Recent is the newest clicks, most recent first.
+	Recent []ClickEvent
+}
+
+// ChartBar is one bar of the daily chart, with its geometry already computed:
+// the admin UI has no JavaScript (its CSP allows none), so the template only
+// places what Go has measured.
+type ChartBar struct {
+	Label string
+	Count int64
+	// X, Y, Width and Height are SVG user units inside the chart's viewBox.
+	X      int
+	Y      int
+	Width  int
+	Height int
+	// ShowLabel marks the days whose date is printed under the bar (the first
+	// day, the last day, and every few days in between).
+	ShowLabel bool
+}
+
+// AnalyticsPage is the template payload of /analytics/.
+type AnalyticsPage struct {
+	Page
+	ClickAnalytics
+
+	// DaysAvailable are the range choices offered by the selector.
+	DaysAvailable []int
+	// Chart is the daily bar chart, ready to render.
+	Chart []ChartBar
+	// MaxCount is the busiest day in the range, for the chart's scale; zero
+	// when there are no clicks at all.
+	MaxCount int64
+}

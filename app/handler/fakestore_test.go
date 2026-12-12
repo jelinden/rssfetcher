@@ -59,6 +59,9 @@ type fakeStore struct {
 	feedErr        error
 	saveErr        error
 	verifyErr      error
+	analytics      domain.ClickAnalytics
+	analyticsErr   error
+	analyticsDays  int // the range the last ClickAnalytics call asked for
 	savedFeeds     []domain.FeedInput
 	savedCats      []rss.Category
 	savedSubs      []rss.SubCategory
@@ -227,6 +230,14 @@ func (f *fakeStore) SaveSubCategory(ctx context.Context, sub rss.SubCategory) er
 	f.savedSubs = append(f.savedSubs, sub)
 	f.subCategories[sub.SubCategory] = sub
 	return nil
+}
+
+func (f *fakeStore) ClickAnalytics(ctx context.Context, days int) (domain.ClickAnalytics, error) {
+	f.analyticsDays = days
+	if f.analyticsErr != nil {
+		return domain.ClickAnalytics{}, f.analyticsErr
+	}
+	return f.analytics, nil
 }
 
 func (f *fakeStore) VerifyAdminPassword(ctx context.Context, username, password string) (domain.AdminUser, error) {

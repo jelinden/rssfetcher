@@ -30,6 +30,10 @@ const (
 	categoryCollection    = "categorycollection"
 	subCategoryCollection = "subcategorycollection"
 
+	// clickCollection holds the click events newsfeedreader records; this
+	// process only reads them, for the analytics page.
+	clickCollection = "clickcollection"
+
 	// opTimeout bounds every single database operation. Without it a request
 	// (or a fetch cycle) could block forever when MongoDB stalls.
 	opTimeout = 10 * time.Second
@@ -163,6 +167,11 @@ func (s *Store) EnsureIndexes(ctx context.Context) error {
 		namedIndex(feedCollection, "idx_removed", bson.D{{Key: "removed", Value: 1}}, nil),
 		namedIndex(categoryCollection, "uniq_categoryName", bson.D{{Key: "categoryName", Value: 1}}, func(o *options.IndexOptionsBuilder) { o.SetUnique(true) }),
 		namedIndex(subCategoryCollection, "uniq_subCategory", bson.D{{Key: "subCategory", Value: 1}}, func(o *options.IndexOptionsBuilder) { o.SetUnique(true) }),
+		// The analytics page aggregates clicks by time and by item; the writer
+		// (newsfeedreader) creates the same indexes, and creating them here too
+		// keeps a read-only instance of this binary from querying without them.
+		namedIndex(clickCollection, "idx_clicks_at", bson.D{{Key: "at", Value: -1}}, nil),
+		namedIndex(clickCollection, "idx_clicks_itemId_at", bson.D{{Key: "itemId", Value: 1}, {Key: "at", Value: -1}}, nil),
 	}
 	indexes = append(indexes, s.authIndexes()...)
 

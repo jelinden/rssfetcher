@@ -349,3 +349,104 @@ p.summary {
 ul.feeds li.broken {
   border-color: var(--danger);
 }
+
+/* --- analytics page --- */
+
+.cards {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(9rem, 1fr));
+  gap: 0.75rem;
+  margin: 1rem 0 1.5rem;
+}
+
+.card {
+  display: flex;
+  flex-direction: column;
+  gap: 0.15rem;
+  padding: 0.75rem 1rem;
+  background: var(--panel);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+}
+
+.card-value {
+  font-size: 1.5rem;
+  font-weight: 600;
+  line-height: 1.2;
+}
+
+.card-label {
+  color: var(--muted);
+  font-size: 0.8rem;
+}
+
+/* The daily chart is plain SVG (the UI runs no JavaScript), so the bars take
+   the accent colour from the surrounding text colour and adapt to dark mode
+   on their own. */
+.chart {
+  display: block;
+  width: 100%;
+  max-width: 60rem;
+  height: auto;
+  color: var(--accent);
+}
+
+.chart rect {
+  fill: currentColor;
+}
+
+.chart-label {
+  font-size: 9px;
+  fill: var(--muted);
+}
+
+.columns {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(14rem, 1fr));
+  gap: 0 1.5rem;
+  align-items: start;
+}
+
+.table-scroll {
+  overflow-x: auto;
+}
+
+table.analytics {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.9rem;
+}
+
+table.analytics th,
+table.analytics td {
+  padding: 0.35rem 0.5rem;
+  border-bottom: 1px solid var(--border);
+  text-align: left;
+  vertical-align: top;
+}
+
+table.analytics th {
+  color: var(--muted);
+  font-size: 0.72rem;
+  text-transform: uppercase;
+  letter-spacing: 0.03em;
+}
+
+table.analytics td.num,
+table.analytics th.num {
+  text-align: right;
+  white-space: nowrap;
+}
+
+table.analytics td.nowrap {
+  white-space: nowrap;
+}
+
+/* Long free text (referrer, user agent): wrap it, and keep it out of the way. */
+table.analytics td.break {
+  min-width: 8rem;
+  max-width: 16rem;
+  overflow-wrap: anywhere;
+  color: var(--muted);
+  font-size: 0.8rem;
+}
