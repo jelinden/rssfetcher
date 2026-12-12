@@ -167,12 +167,14 @@ func (s *Store) EnsureIndexes(ctx context.Context) error {
 		namedIndex(feedCollection, "idx_removed", bson.D{{Key: "removed", Value: 1}}, nil),
 		namedIndex(categoryCollection, "uniq_categoryName", bson.D{{Key: "categoryName", Value: 1}}, func(o *options.IndexOptionsBuilder) { o.SetUnique(true) }),
 		namedIndex(subCategoryCollection, "uniq_subCategory", bson.D{{Key: "subCategory", Value: 1}}, func(o *options.IndexOptionsBuilder) { o.SetUnique(true) }),
-		// NOTE: no index is created for clickcollection. newsfeedreader - the
-		// only writer of click events - owns that collection and creates its
-		// indexes; recreating them here under different names would trip the
-		// name check below on every start (an equivalent index already exists
-		// under newsfeedreader's name), and the fetcher never reads clicks in a
-		// way that needs an index of its own to be correct.
+		// The click analytics page - the only reader of clickcollection -
+		// aggregates by time and by item, so it owns these indexes. newsfeedreader
+		// only writes click events and no longer creates them. The names are the
+		// ones MongoDB generates for these exact key patterns, so an index left
+		// behind by an earlier newsfeedreader start (which created them unnamed)
+		// is recognised as equivalent instead of colliding on the name check.
+		namedIndex(clickCollection, "at_-1", bson.D{{Key: "at", Value: -1}}, nil),
+		namedIndex(clickCollection, "itemId_1_at_-1", bson.D{{Key: "itemId", Value: 1}, {Key: "at", Value: -1}}, nil),
 	}
 	indexes = append(indexes, s.authIndexes()...)
 
