@@ -106,9 +106,50 @@ func (s *Store) ClickAnalytics(ctx context.Context, days int) (domain.ClickAnaly
 	if err != nil {
 		return out, err
 	}
+	out.ClientBlocked, err = s.clientBlocked(ctx, from)
+	if err != nil {
+		return out, err
+	}
 	out.BlockedIPs, err = s.BlockedIPs(ctx)
 	if err != nil {
 		return out, err
+	}
+	return out, nil
+}
+
+// clientBlocked sums the refused-request counters ("blockedbot:<agent>",
+// written by newsfeedreader when it turns a crawler away) by the client name
+// the agent classifies to, so the traffic table can show how many requests
+// each client was refused. Agents that classify to no name are dropped: they
+// have no row in the table to attach to.
+func (s *Store) clientBlocked(ctx context.Context, from time.Time) (map[string]int64, error) {
+	fromDay := from.Format("2006-01-02")
+
+	ctx, cancel := s.opCtx(ctx)
+	defer cancel()
+
+	cursor, err := s.collection(requestCountCollection).Aggregate(ctx, mongo.Pipeline{
+		{{Key: "$match", Value: bson.M{
+			"key": bson.M{"$regex": "^blockedbot:"},
+			"day": bson.M{"$gte": fromDay},
+		}}},
+		{{Key: "$group", Value: bson.M{"_id": "$key", "count": bson.M{"$sum": "$count"}}}},
+	})
+	if err != nil {
+		return nil, fmt.Errorf("mongo: aggregate blocked requests: %w", err)
+	}
+	defer cursor.Close(ctx)
+
+	var rows []clickLabelCount
+	if err := cursor.All(ctx, &rows); err != nil {
+		return nil, fmt.Errorf("mongo: decode blocked requests: %w", err)
+	}
+	out := map[string]int64{}
+	for _, row := range rows {
+		name, _, _ := classifyClient(strings.TrimPrefix(row.Label, "blockedbot:"))
+		if name != "" {
+			out[name] += row.Count
+		}
 	}
 	return out, nil
 }

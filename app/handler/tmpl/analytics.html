@@ -114,10 +114,10 @@
         {{if .Clients}}
         <div class="table-scroll">
             <table class="analytics">
-                <thead><tr><th>client</th><th class="num">clicks</th></tr></thead>
+                <thead><tr><th>client</th><th class="num">clicks</th><th class="num">blocked</th></tr></thead>
                 <tbody>
                     {{range .Clients}}
-                    <tr><td>{{.Label}}</td><td class="num">{{.Count}}</td></tr>
+                    <tr><td>{{.Label}}</td><td class="num">{{.Count}}</td><td class="num">{{index $.ClientBlocked .Label}}</td></tr>
                     {{end}}
                 </tbody>
             </table>

@@ -81,6 +81,10 @@ type ClickAnalytics struct {
 	// bots among them) with the human browsers that clicked, so one table shows
 	// where the traffic really comes from.
 	Clients []ClickCount
+	// ClientBlocked maps a client name to how many of its requests the site
+	// refused (429) in the range - crawler budget overruns and blocked
+	// crawlers. Clients with no refusals are absent (the table shows 0).
+	ClientBlocked map[string]int64
 	// Unknown lists the user agents that matched neither a known bot nor a
 	// known browser, each with its click count. The page shows them raw so the
 	// operator can decide whether each one is a crawler or a real browser and

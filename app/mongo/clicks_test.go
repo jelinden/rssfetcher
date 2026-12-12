@@ -321,3 +321,35 @@ func TestBlockUnblockAndTopIPs(t *testing.T) {
 		t.Errorf("blocked = %+v, want empty after unblock", blocked)
 	}
 }
+
+func TestClientBlocked(t *testing.T) {
+	store := testStore(t)
+	ctx := context.Background()
+
+	today := time.Now().UTC().Format("2006-01-02")
+	if _, err := store.collection(requestCountCollection).InsertMany(ctx, []any{
+		bson.M{"key": "blockedbot:Bytespider; spider-feedback@bytedance.com", "day": today, "count": 4},
+		bson.M{"key": "blockedbot:Googlebot/2.1", "day": today, "count": 2},
+		bson.M{"key": "blockedbot:SomeUnknownCrawler/1.0", "day": today, "count": 9}, // no client row
+		bson.M{"key": "ip:203.0.113.7", "day": today, "count": 5},                    // not a blocked key
+	}); err != nil {
+		t.Fatalf("seed: %v", err)
+	}
+
+	blocked, err := store.clientBlocked(ctx, time.Now().UTC().AddDate(0, 0, -1))
+	if err != nil {
+		t.Fatalf("clientBlocked: %v", err)
+	}
+	if blocked["ByteDance"] != 4 {
+		t.Errorf("ByteDance blocked = %d, want 4", blocked["ByteDance"])
+	}
+	if blocked["Google"] != 2 {
+		t.Errorf("Google blocked = %d, want 2", blocked["Google"])
+	}
+	if _, ok := blocked[""]; ok {
+		t.Error("agents that classify to no name should not produce a nameless row")
+	}
+	if len(blocked) != 2 {
+		t.Errorf("blocked = %+v, want only the two named clients", blocked)
+	}
+}

@@ -44,7 +44,8 @@ func sampleAnalytics() domain.ClickAnalytics {
 			{Label: "Chrome", Count: 20},
 			{Label: "Safari", Count: 11},
 		},
-		Unknown: []domain.ClickCount{{Label: "WeirdBrowser/1.0", Count: 2}},
+		ClientBlocked: map[string]int64{"OpenAI": 3},
+		Unknown:       []domain.ClickCount{{Label: "WeirdBrowser/1.0", Count: 2}},
 		TopIPs: []domain.ClickCount{
 			{Label: "203.0.113.7", Count: 120},
 			{Label: "198.51.100.9", Count: 40},
@@ -98,6 +99,7 @@ func TestAnalyticsHandlerRenders(t *testing.T) {
 		"from bots",
 		"OpenAI",
 		"Chrome",
+		"blocked",
 		"Unrecognised user agents",
 		"WeirdBrowser/1.0",
 		// The top-IP table and its block / unblock controls.
