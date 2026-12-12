@@ -175,8 +175,15 @@ func (s *Store) clickFacet(ctx context.Context, col *mongo.Collection, inRange b
 		return out, fmt.Errorf("mongo: aggregate clicks: %w", err)
 	}
 	defer cursor.Close(ctx)
-	if err := cursor.All(ctx, &out); err != nil {
-		return out, fmt.Errorf("mongo: decode click aggregates: %w", err)
+	// $facet always yields exactly one document - the one holding every facet
+	// array - so it is decoded directly. cursor.All cannot be used here: it
+	// requires a pointer to a slice, and a single facet document is not one.
+	if cursor.Next(ctx) {
+		if err := cursor.Decode(&out); err != nil {
+			return out, fmt.Errorf("mongo: decode click aggregates: %w", err)
+		}
+	} else if err := cursor.Err(); err != nil {
+		return out, fmt.Errorf("mongo: click aggregates: %w", err)
 	}
 	return out, nil
 }
