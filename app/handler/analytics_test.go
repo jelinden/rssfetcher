@@ -2,6 +2,7 @@ package handler
 
 import (
 	"errors"
+	"fmt"
 	"net/http"
 	"strings"
 	"testing"
@@ -38,7 +39,9 @@ func sampleAnalytics() domain.ClickAnalytics {
 		TopSources:    []domain.ClickCount{{Label: "Example", Count: 20}},
 		TopCategories: []domain.ClickCount{{Label: "Tech", Count: 15}},
 		Languages:     []domain.ClickCount{{Label: "en", Count: 40}},
-		Daily: []domain.ClickCount{
+		BotTraffic:    []domain.ClickCount{{Label: "OpenAI", Count: 7}},
+		BotTotal:      7,
+		HumanTotal:    33, Daily: []domain.ClickCount{
 			{Label: yesterday, Count: 5},
 			{Label: today, Count: 3},
 		},
@@ -81,6 +84,9 @@ func TestAnalyticsHandlerRenders(t *testing.T) {
 		// The daily chart is plain SVG: the UI runs no JavaScript.
 		"<svg",
 		"<rect",
+		// The bot split and the per-bot table.
+		"from bots",
+		"OpenAI",
 		// The range selector.
 		`href="/analytics/?days=7"`,
 		`href="/analytics/?days=90"`,
@@ -201,12 +207,50 @@ func TestBuildChart(t *testing.T) {
 	if bars[0].Height != 0 || bars[0].Y != chartPlotH {
 		t.Errorf("empty day = height %d at y %d, want 0 at %d", bars[0].Height, bars[0].Y, chartPlotH)
 	}
-	// Bars advance by the slot width, and the labels carry the days.
-	if bars[2].X != 2*chartSlot+2 {
-		t.Errorf("bar x = %d, want %d", bars[2].X, 2*chartSlot+2)
+	// Bars advance left to right and stay inside the side margins.
+	for i := 1; i < len(bars); i++ {
+		if bars[i].X <= bars[i-1].X {
+			t.Errorf("bar %d x (%d) does not advance past bar %d (%d)", i, bars[i].X, i-1, bars[i-1].X)
+		}
 	}
-	if bars[2].Label != "2026-01-03" {
-		t.Errorf("bar label = %q", bars[2].Label)
+	if bars[0].X < chartMargin {
+		t.Errorf("first bar x = %d, before the left margin %d", bars[0].X, chartMargin)
+	}
+	last := bars[len(bars)-1]
+	if last.X+last.Width > chartViewW-chartMargin {
+		t.Errorf("last bar right edge = %d, past the right margin", last.X+last.Width)
+	}
+	// The label is centred under its bar.
+	if d := bars[1].LabelX - (bars[1].X + bars[1].Width/2); d < -1 || d > 1 {
+		t.Errorf("label centre %d is not under the bar centre %d", bars[1].LabelX, bars[1].X+bars[1].Width/2)
+	}
+	// Four wide slots fit a label under every bar.
+	for i, bar := range bars {
+		if !bar.ShowLabel {
+			t.Errorf("bar %d (%s) should show its label in a 4-day chart", i, bar.Label)
+		}
+	}
+}
+
+// A long range has narrow slots, so labels are thinned out rather than
+// overlapping.
+func TestBuildChartThinsLabels(t *testing.T) {
+	daily := make([]domain.ClickCount, 90)
+	for i := range daily {
+		daily[i] = domain.ClickCount{Label: fmt.Sprintf("d%02d", i), Count: int64(i)}
+	}
+	bars, _ := buildChart(daily)
+	shown := 0
+	for _, bar := range bars {
+		if bar.ShowLabel {
+			shown++
+		}
+	}
+	if shown >= len(bars) {
+		t.Errorf("90-day chart shows a label under every bar (%d), want thinned", shown)
+	}
+	if shown == 0 {
+		t.Error("90-day chart shows no labels at all")
 	}
 }
 

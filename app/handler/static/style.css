@@ -386,7 +386,6 @@ ul.feeds li.broken {
 .chart {
   display: block;
   width: 100%;
-  max-width: 60rem;
   height: auto;
   color: var(--accent);
 }
@@ -396,7 +395,7 @@ ul.feeds li.broken {
 }
 
 .chart-label {
-  font-size: 9px;
+  font-size: 10px;
   fill: var(--muted);
 }
 

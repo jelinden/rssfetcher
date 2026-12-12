@@ -75,6 +75,16 @@ type ClickAnalytics struct {
 
 	// Recent is the newest clicks, most recent first.
 	Recent []ClickEvent
+
+	// BotTraffic is the per-bot click counts in the range, most clicked bot
+	// first. Bots here are the crawlers that follow the site's links (search
+	// and AI crawlers among them); their hits on /go/ are recorded as clicks
+	// like any other, so the page separates them out.
+	BotTraffic []ClickCount
+	// BotTotal and HumanTotal split the range's clicks by whether the visitor
+	// was a crawler; HumanTotal = InRange - BotTotal.
+	BotTotal   int64
+	HumanTotal int64
 }
 
 // ChartBar is one bar of the daily chart, with its geometry already computed:
@@ -88,6 +98,9 @@ type ChartBar struct {
 	Y      int
 	Width  int
 	Height int
+	// LabelX is the horizontal centre of the bar, where the day label is
+	// anchored (text-anchor middle), so labels sit under their bar.
+	LabelX int
 	// ShowLabel marks the days whose date is printed under the bar (the first
 	// day, the last day, and every few days in between).
 	ShowLabel bool

@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"html/template"
 	"log"
+	"math"
 	"net/http"
 	"net/url"
 	"strings"
@@ -274,11 +275,19 @@ func parseDays(raw string) int {
 	}
 }
 
-// Chart geometry, in SVG user units. The chart scales with its container
-// (viewBox), so these are proportions, not pixels.
+// Chart geometry. The SVG uses a fixed viewBox (chartViewW wide) and the bars
+// are laid out across it, so the aspect ratio no longer depends on how many
+// days are charted: earlier the viewBox width tracked the day count, which
+// stretched a 7-day chart into one giant bar and crushed a 90-day chart into a
+// sliver. Labels are spaced by measured width so adjacent dates never collide,
+// and a side margin keeps the first and last labels inside the viewBox.
 const (
-	chartSlot  = 20 // one day: bar width plus the gap to the next day
-	chartPlotH = 100
+	chartViewW  = 1000 // viewBox width; the height is fixed in the template
+	chartMargin = 40   // empty space each side, so edge labels are not clipped
+	chartPlotH  = 120  // bar area height inside the viewBox
+	// chartLabelW is the approximate width of a "2006-01-02" label at the
+	// chart-label font size, in viewBox units.
+	chartLabelW = 62
 )
 
 // buildChart turns the daily counts into bars with their geometry measured.
@@ -292,21 +301,35 @@ func buildChart(daily []domain.ClickCount) (bars []domain.ChartBar, maxCount int
 			maxCount = day.Count
 		}
 	}
-	// Aim for roughly seven labels no matter how many days are charted.
-	step := 1
-	if n := len(daily) / 7; n > 1 {
-		step = n
+	n := len(daily)
+	if n == 0 {
+		return nil, 0
 	}
+	slot := float64(chartViewW-2*chartMargin) / float64(n)
+	barW := slot * 0.62
+	if barW < 1.5 {
+		barW = 1.5
+	}
+	// Print every step-th label so adjacent dates never overlap: with a 7-day
+	// range the slots are wide enough for every label, a 90-day range thins
+	// them out to roughly one per few days.
+	step := 1
+	if s := int(math.Ceil(chartLabelW / slot)); s > 1 {
+		step = s
+	}
+	bars = make([]domain.ChartBar, 0, n)
 	for i, day := range daily {
+		barX := chartMargin + float64(i)*slot + (slot-barW)/2
 		bar := domain.ChartBar{
 			Label:     day.Label,
 			Count:     day.Count,
-			X:         i*chartSlot + 2,
-			Width:     chartSlot - 4,
-			ShowLabel: i%step == 0 || i == len(daily)-1,
+			X:         int(barX),
+			LabelX:    int(barX + barW/2),
+			Width:     int(math.Round(barW)),
+			ShowLabel: i%step == 0 || i == n-1,
 		}
 		if day.Count > 0 && maxCount > 0 {
-			bar.Height = int(day.Count * chartPlotH / maxCount)
+			bar.Height = int(float64(day.Count) / float64(maxCount) * chartPlotH)
 			if bar.Height == 0 {
 				bar.Height = 1
 			}

@@ -24,18 +24,16 @@
 
         <h2>Clicks per day</h2>
         {{if .Chart}}
-        <div class="table-scroll">
-            <svg class="chart" viewBox="0 0 {{mul (len .Chart) 20}} 122" role="img" aria-label="Clicks per day">
-                {{range .Chart}}
-                <rect x="{{.X}}" y="{{.Y}}" width="{{.Width}}" height="{{.Height}}" rx="2">
-                    <title>{{.Label}}: {{.Count}} clicks</title>
-                </rect>
-                {{- if .ShowLabel}}
-                <text class="chart-label" x="{{.X}}" y="116">{{.Label}}</text>
-                {{- end}}
-                {{end}}
-            </svg>
-        </div>
+        <svg class="chart" viewBox="0 0 1000 150" role="img" aria-label="Clicks per day">
+            {{range .Chart}}
+            <rect x="{{.X}}" y="{{.Y}}" width="{{.Width}}" height="{{.Height}}" rx="2">
+                <title>{{.Label}}: {{.Count}} clicks</title>
+            </rect>
+            {{- if .ShowLabel}}
+            <text class="chart-label" text-anchor="middle" x="{{.LabelX}}" y="142">{{.Label}}</text>
+            {{- end}}
+            {{end}}
+        </svg>
         <p class="hint">Busiest day: {{.MaxCount}} clicks. Days are UTC; hover a bar for its exact count.</p>
         {{else}}
         <p class="muted">No clicks recorded yet.</p>
@@ -106,6 +104,27 @@
                 </div>
             </div>
         </div>
+
+        <h2>Bots vs humans</h2>
+        <p class="summary">
+            <span class="status ok">{{.HumanTotal}} human</span>
+            <span class="status never">{{.BotTotal}} from bots</span>
+            <span class="muted">of {{.InRange}} in the last {{.Days}} days</span>
+        </p>
+        {{if .BotTraffic}}
+        <div class="table-scroll">
+            <table class="analytics">
+                <thead><tr><th>bot</th><th class="num">clicks</th></tr></thead>
+                <tbody>
+                    {{range .BotTraffic}}
+                    <tr><td>{{.Label}}</td><td class="num">{{.Count}}</td></tr>
+                    {{end}}
+                </tbody>
+            </table>
+        </div>
+        {{else}}
+        <p class="muted">No bot traffic in this range.</p>
+        {{end}}
 
         <h2>Recent clicks</h2>
         <div class="table-scroll">

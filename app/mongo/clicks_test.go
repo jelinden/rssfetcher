@@ -169,6 +169,32 @@ func TestClickAnalyticsClampsRange(t *testing.T) {
 	}
 }
 
+// TestClassifyUserAgent pins the crawler detection against real user agents,
+// including the three the site actually sees.
+func TestClassifyUserAgent(t *testing.T) {
+	cases := []struct {
+		ua    string
+		name  string
+		isBot bool
+	}{
+		{"OAI-SearchBot/1.4; +https://openai.com/searchbot", "OpenAI", true},
+		{"Bytespider; spider-feedback@bytedance.com", "ByteDance", true},
+		{"PetalBot;+https://webmaster.petalsearch.com/site/petalbot)", "Huawei Petal", true},
+		{"Mozilla/5.0 (compatible; Googlebot/2.1; +http://www.google.com/bot.html)", "Google", true},
+		{"Mozilla/5.0 (compatible; bingbot/2.0; +http://www.bing.com/bingbot.htm)", "Bing / Microsoft", true},
+		{"SomeRandomCrawler/1.0", "Other bots", true},
+		{"Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36", "", false},
+		{"Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.0 Mobile/15E148 Safari/604.1", "", false},
+		{"", "", false},
+	}
+	for _, tc := range cases {
+		name, isBot := classifyUserAgent(tc.ua)
+		if name != tc.name || isBot != tc.isBot {
+			t.Errorf("classifyUserAgent(%q) = (%q, %v), want (%q, %v)", tc.ua, name, isBot, tc.name, tc.isBot)
+		}
+	}
+}
+
 func TestSafeArticleLink(t *testing.T) {
 	for in, want := range map[string]string{
 		"https://example.com/a": "https://example.com/a",

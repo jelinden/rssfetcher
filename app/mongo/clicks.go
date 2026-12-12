@@ -4,6 +4,8 @@ import (
 	"context"
 	"fmt"
 	"net/url"
+	"sort"
+	"strings"
 	"time"
 
 	"github.com/jelinden/rssfetcher/app/domain"
@@ -86,7 +88,121 @@ func (s *Store) ClickAnalytics(ctx context.Context, days int) (domain.ClickAnaly
 	if err != nil {
 		return out, err
 	}
+
+	botTraffic, botTotal, err := s.botTraffic(ctx, col, inRange)
+	if err != nil {
+		return out, err
+	}
+	out.BotTraffic = botTraffic
+	out.BotTotal = botTotal
+	out.HumanTotal = out.InRange - botTotal
 	return out, nil
+}
+
+// userAgentCount is one (user agent, count) row of the bot aggregation.
+type userAgentCount struct {
+	UserAgent string `bson:"_id"`
+	Count     int64  `bson:"count"`
+}
+
+// botTraffic groups the range's clicks by user agent and classifies each agent
+// as a known crawler (or "Other bots") or a human. It returns the per-bot
+// counts, most clicked bot first, and the total number of bot clicks. Grouping
+// by agent server-side keeps this bounded by the number of distinct agents,
+// not by the number of clicks.
+func (s *Store) botTraffic(ctx context.Context, col *mongo.Collection, inRange bson.M) ([]domain.ClickCount, int64, error) {
+	ctx, cancel := s.opCtx(ctx)
+	defer cancel()
+
+	cursor, err := col.Aggregate(ctx, mongo.Pipeline{
+		{{Key: "$match", Value: inRange}},
+		{{Key: "$group", Value: bson.M{"_id": "$userAgent", "count": bson.M{"$sum": 1}}}},
+		{{Key: "$sort", Value: bson.M{"count": -1}}},
+	})
+	if err != nil {
+		return nil, 0, fmt.Errorf("mongo: aggregate clicks by user agent: %w", err)
+	}
+	defer cursor.Close(ctx)
+
+	var rows []userAgentCount
+	if err := cursor.All(ctx, &rows); err != nil {
+		return nil, 0, fmt.Errorf("mongo: decode user agent aggregates: %w", err)
+	}
+
+	perBot := map[string]int64{}
+	var botTotal int64
+	for _, row := range rows {
+		name, isBot := classifyUserAgent(row.UserAgent)
+		if !isBot {
+			continue
+		}
+		perBot[name] += row.Count
+		botTotal += row.Count
+	}
+
+	out := make([]domain.ClickCount, 0, len(perBot))
+	for name, count := range perBot {
+		out = append(out, domain.ClickCount{Label: name, Count: count})
+	}
+	sort.Slice(out, func(i, j int) bool { return out[i].Count > out[j].Count })
+	return out, botTotal, nil
+}
+
+// knownBots maps a friendly name to the user-agent substrings (matched
+// case-insensitively) that identify it. The first match wins, so a crawler
+// carrying several signatures is counted under its most specific name.
+var knownBots = []struct {
+	Name     string
+	Contains []string
+}{
+	{"OpenAI", []string{"oai-searchbot", "oai-", "gptbot", "chatgpt-user"}},
+	{"Anthropic", []string{"claudebot", "claude-", "anthropic"}},
+	{"Google", []string{"googlebot", "google-inspectiontool", "googleother", "google-read-aloud"}},
+	{"Bing / Microsoft", []string{"bingbot", "bingpreview", "msnbot"}},
+	{"ByteDance", []string{"bytespider", "bytedance"}},
+	{"Huawei Petal", []string{"petalbot", "petalsearch"}},
+	{"Apple", []string{"applebot"}},
+	{"Yandex", []string{"yandexbot", "yandexmobilebot"}},
+	{"Baidu", []string{"baiduspider"}},
+	{"DuckDuckGo", []string{"duckduckbot"}},
+	{"Meta / Facebook", []string{"facebookexternalhit", "meta-externalagent", "facebookbot"}},
+	{"Twitter / X", []string{"twitterbot"}},
+	{"LinkedIn", []string{"linkedinbot"}},
+	{"Slack", []string{"slackbot"}},
+	{"Telegram", []string{"telegrambot"}},
+	{"Discord", []string{"discordbot"}},
+	{"Amazon", []string{"amazonbot", "awsbot", "amazonadbot"}},
+	{"Ahrefs", []string{"ahrefsbot"}},
+	{"Semrush", []string{"semrushbot"}},
+	{"Majestic", []string{"mj12bot"}},
+	{"SEO crawlers", []string{"dataforseobot", "dotbot", "seokicks", "serpstatbot"}},
+}
+
+// genericBotMarkers catch crawlers that are not in the table above. Kept narrow
+// on purpose: a human browser's user agent should never contain these.
+var genericBotMarkers = []string{
+	"bot", "spider", "crawl", "slurp", "scrape", "searchbot", "indexer",
+	"archive", "scanner", "checker", "harvest", "fetcher",
+}
+
+// classifyUserAgent reports whether a user agent is a crawler, and under which
+// name. An agent that looks like a crawler but is not in the table is grouped
+// as "Other bots".
+func classifyUserAgent(ua string) (name string, isBot bool) {
+	lower := strings.ToLower(ua)
+	for _, bot := range knownBots {
+		for _, pattern := range bot.Contains {
+			if strings.Contains(lower, pattern) {
+				return bot.Name, true
+			}
+		}
+	}
+	for _, marker := range genericBotMarkers {
+		if strings.Contains(lower, marker) {
+			return "Other bots", true
+		}
+	}
+	return "", false
 }
 
 // clickLabelCount is the shape of a "$group by one field" result.
