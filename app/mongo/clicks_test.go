@@ -276,3 +276,48 @@ func TestSaveAndListUserAgentRules(t *testing.T) {
 		t.Error("a blank pattern should be rejected")
 	}
 }
+
+func TestBlockUnblockAndTopIPs(t *testing.T) {
+	store := testStore(t)
+	ctx := context.Background()
+
+	today := time.Now().UTC().Format("2006-01-02")
+	if _, err := store.collection(requestCountCollection).InsertMany(ctx, []any{
+		bson.M{"key": "ip:203.0.113.7", "day": today, "count": 5},
+		bson.M{"key": "ip:203.0.113.7", "day": today, "count": 3},
+		bson.M{"key": "ip:198.51.100.9", "day": today, "count": 2},
+		bson.M{"key": "bot:Bytespider/1.0", "day": today, "count": 9}, // not an ip key
+	}); err != nil {
+		t.Fatalf("seed: %v", err)
+	}
+
+	ips, err := store.TopIPs(ctx, time.Now().UTC().AddDate(0, 0, -1))
+	if err != nil {
+		t.Fatalf("TopIPs: %v", err)
+	}
+	if len(ips) != 2 {
+		t.Fatalf("TopIPs = %+v, want two ips (bot keys excluded)", ips)
+	}
+	if ips[0].Label != "203.0.113.7" || ips[0].Count != 8 {
+		t.Errorf("top ip = %+v, want 203.0.113.7 summed to 8", ips[0])
+	}
+
+	if err := store.BlockIP(ctx, "203.0.113.7"); err != nil {
+		t.Fatalf("BlockIP: %v", err)
+	}
+	blocked, err := store.BlockedIPs(ctx)
+	if err != nil {
+		t.Fatalf("BlockedIPs: %v", err)
+	}
+	if len(blocked) != 1 || blocked[0] != "203.0.113.7" {
+		t.Errorf("blocked = %+v, want the blocked ip", blocked)
+	}
+
+	if err := store.UnblockIP(ctx, "203.0.113.7"); err != nil {
+		t.Fatalf("UnblockIP: %v", err)
+	}
+	blocked, _ = store.BlockedIPs(ctx)
+	if len(blocked) != 0 {
+		t.Errorf("blocked = %+v, want empty after unblock", blocked)
+	}
+}

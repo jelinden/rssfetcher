@@ -153,6 +153,41 @@
         </div>
         {{end}}
 
+        <h2>Top client IPs</h2>
+        <p class="hint">The busiest addresses in this range, from the request counters the site records. Blocking an address makes the site answer its requests with the limit page, the same as an over-budget bot.</p>
+        {{if .TopIPs}}
+        <div class="table-scroll">
+            <table class="analytics">
+                <thead><tr><th>ip</th><th class="num">requests</th><th>traffic</th></tr></thead>
+                <tbody>
+                    {{range .TopIPs}}
+                    <tr>
+                        <td>{{.Label}}</td>
+                        <td class="num">{{.Count}}</td>
+                        <td>
+                            {{if blocked .Label $.BlockedIPs}}
+                            <form class="inline" method="POST" action="/analytics/unblock">
+                                <input type="hidden" name="csrf_token" value="{{$.CSRF}}">
+                                <input type="hidden" name="ip" value="{{.Label}}">
+                                <button type="submit" class="secondary">unblock</button>
+                            </form>
+                            {{else}}
+                            <form class="inline" method="POST" action="/analytics/block">
+                                <input type="hidden" name="csrf_token" value="{{$.CSRF}}">
+                                <input type="hidden" name="ip" value="{{.Label}}">
+                                <button type="submit" class="danger">block</button>
+                            </form>
+                            {{end}}
+                        </td>
+                    </tr>
+                    {{end}}
+                </tbody>
+            </table>
+        </div>
+        {{else}}
+        <p class="muted">No request counts recorded yet.</p>
+        {{end}}
+
         <h2>Recent clicks</h2>
         <div class="table-scroll">
             <table class="analytics">

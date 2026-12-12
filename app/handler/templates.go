@@ -76,6 +76,16 @@ func embeddedNames(fsys embed.FS, dir string) []string {
 // templateFuncs are the helpers the markup uses; they are registered before
 // parsing because a template that names an unknown function fails to parse.
 var templateFuncs = template.FuncMap{
+	// blocked reports whether an address is in the block list, so the top-IP
+	// table can offer the right control (block vs unblock) per row.
+	"blocked": func(ip string, ips []string) bool {
+		for _, b := range ips {
+			if b == ip {
+				return true
+			}
+		}
+		return false
+	},
 	// dueIn explains why a feed has not been fetched again: "" when it is due now,
 	// otherwise "next poll in 42m".
 	"dueIn": func(feed domain.Feed, now time.Time, maxTTL time.Duration) string {

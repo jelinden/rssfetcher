@@ -66,6 +66,10 @@ type fakeStore struct {
 	userAgentRules []domain.UserAgentRule
 	saveRuleErr    error
 	savedRules     []domain.UserAgentRule
+
+	topIPs         []domain.ClickCount
+	blockedIPs     []string
+	blockErr       error
 	savedFeeds     []domain.FeedInput
 	savedCats      []rss.Category
 	savedSubs      []rss.SubCategory
@@ -255,6 +259,38 @@ func (f *fakeStore) SaveUserAgentRule(ctx context.Context, pattern, name string,
 	rule := domain.UserAgentRule{ID: bson.NewObjectID(), Pattern: pattern, Name: name, IsBot: isBot}
 	f.savedRules = append(f.savedRules, rule)
 	f.userAgentRules = append(f.userAgentRules, rule)
+	return nil
+}
+
+func (f *fakeStore) TopIPs(ctx context.Context, from time.Time) ([]domain.ClickCount, error) {
+	return f.topIPs, nil
+}
+
+func (f *fakeStore) BlockedIPs(ctx context.Context) ([]string, error) {
+	return f.blockedIPs, nil
+}
+
+func (f *fakeStore) BlockIP(ctx context.Context, ip string) error {
+	if f.blockErr != nil {
+		return f.blockErr
+	}
+	for _, b := range f.blockedIPs {
+		if b == ip {
+			return nil
+		}
+	}
+	f.blockedIPs = append(f.blockedIPs, ip)
+	return nil
+}
+
+func (f *fakeStore) UnblockIP(ctx context.Context, ip string) error {
+	out := f.blockedIPs[:0]
+	for _, b := range f.blockedIPs {
+		if b != ip {
+			out = append(out, b)
+		}
+	}
+	f.blockedIPs = out
 	return nil
 }
 

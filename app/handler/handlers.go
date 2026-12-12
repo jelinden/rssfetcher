@@ -46,6 +46,12 @@ type Store interface {
 	// page and applied when the clicks are aggregated.
 	UserAgentRules(ctx context.Context) ([]domain.UserAgentRule, error)
 	SaveUserAgentRule(ctx context.Context, pattern, name string, isBot bool) error
+	// The busiest client addresses in the range and the current block list,
+	// plus blocking and unblocking an address.
+	TopIPs(ctx context.Context, from time.Time) ([]domain.ClickCount, error)
+	BlockedIPs(ctx context.Context) ([]string, error)
+	BlockIP(ctx context.Context, ip string) error
+	UnblockIP(ctx context.Context, ip string) error
 
 	// Credentials and login sessions.
 	VerifyAdminPassword(ctx context.Context, username, password string) (domain.AdminUser, error)
@@ -110,6 +116,8 @@ func (h *Handler) Routes() http.Handler {
 	mux.Handle("/view/", h.requireAuth(h.method(http.MethodGet, h.ViewHandler)))
 	mux.Handle("/analytics/", h.requireAuth(h.method(http.MethodGet, h.AnalyticsHandler)))
 	mux.Handle("/analytics/classify", h.requireAuth(h.method(http.MethodPost, h.ClassifyUserAgent)))
+	mux.Handle("/analytics/block", h.requireAuth(h.method(http.MethodPost, h.BlockIPHandler)))
+	mux.Handle("/analytics/unblock", h.requireAuth(h.method(http.MethodPost, h.UnblockIPHandler)))
 	mux.Handle("/edit/", h.requireAuth(h.method(http.MethodGet, h.EditHandler)))
 	mux.Handle("/delete/", h.requireAuth(h.method(http.MethodPost, h.RemoveHandler)))
 	mux.Handle("/check/", h.requireAuth(h.method(http.MethodPost, h.CheckHandler)))
@@ -304,6 +312,35 @@ func (h *Handler) ClassifyUserAgent(w http.ResponseWriter, r *http.Request) {
 		verdict = "a bot"
 	}
 	http.Redirect(w, r, "/analytics/?flash="+url.QueryEscape("saved \""+name+"\" as "+verdict), http.StatusSeeOther)
+}
+
+// BlockIPHandler adds an address to the block list from the analytics page;
+// newsfeedreader then answers every request from it with the limit page.
+func (h *Handler) BlockIPHandler(w http.ResponseWriter, r *http.Request) {
+	ip := strings.TrimSpace(r.FormValue("ip"))
+	if ip == "" {
+		http.Error(w, "an ip is required", http.StatusBadRequest)
+		return
+	}
+	if err := h.store.BlockIP(r.Context(), ip); err != nil {
+		h.fail(w, r, "blocking the ip", err)
+		return
+	}
+	http.Redirect(w, r, "/analytics/?flash="+url.QueryEscape("blocked "+ip), http.StatusSeeOther)
+}
+
+// UnblockIPHandler removes an address from the block list.
+func (h *Handler) UnblockIPHandler(w http.ResponseWriter, r *http.Request) {
+	ip := strings.TrimSpace(r.FormValue("ip"))
+	if ip == "" {
+		http.Error(w, "an ip is required", http.StatusBadRequest)
+		return
+	}
+	if err := h.store.UnblockIP(r.Context(), ip); err != nil {
+		h.fail(w, r, "unblocking the ip", err)
+		return
+	}
+	http.Redirect(w, r, "/analytics/?flash="+url.QueryEscape("unblocked "+ip), http.StatusSeeOther)
 }
 
 // Chart geometry. The SVG uses a fixed viewBox (chartViewW wide) and the bars

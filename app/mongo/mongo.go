@@ -39,6 +39,15 @@ const (
 	// page and applied when the clicks are aggregated.
 	userAgentCollection = "useragentcollection"
 
+	// requestCountCollection holds daily per-key request counters written by
+	// newsfeedreader ("ip:<addr>" and "bot:<agent>"); the analytics top-IP
+	// table reads the ip keys.
+	requestCountCollection = "requestcountcollection"
+
+	// blockedIPCollection lists the addresses newsfeedreader refuses to serve;
+	// the analytics page blocks and unblocks them.
+	blockedIPCollection = "blockedipcollection"
+
 	// opTimeout bounds every single database operation. Without it a request
 	// (or a fetch cycle) could block forever when MongoDB stalls.
 	opTimeout = 10 * time.Second

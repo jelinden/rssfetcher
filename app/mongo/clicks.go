@@ -101,7 +101,113 @@ func (s *Store) ClickAnalytics(ctx context.Context, days int) (domain.ClickAnaly
 	out.Unknown = unknown
 	out.BotTotal = botTotal
 	out.HumanTotal = out.InRange - botTotal
+
+	out.TopIPs, err = s.TopIPs(ctx, from)
+	if err != nil {
+		return out, err
+	}
+	out.BlockedIPs, err = s.BlockedIPs(ctx)
+	if err != nil {
+		return out, err
+	}
 	return out, nil
+}
+
+// TopIPs returns the busiest client addresses in the range, summed from the
+// per-IP request counters newsfeedreader records. The keys are stored as
+// "ip:<addr>"; the prefix is stripped here so the table shows bare addresses.
+func (s *Store) TopIPs(ctx context.Context, from time.Time) ([]domain.ClickCount, error) {
+	fromDay := from.Format("2006-01-02")
+
+	ctx, cancel := s.opCtx(ctx)
+	defer cancel()
+
+	cursor, err := s.collection(requestCountCollection).Aggregate(ctx, mongo.Pipeline{
+		{{Key: "$match", Value: bson.M{
+			"key": bson.M{"$regex": "^ip:"},
+			"day": bson.M{"$gte": fromDay},
+		}}},
+		{{Key: "$group", Value: bson.M{
+			"_id":   bson.M{"$substrBytes": bson.A{"$key", 3, 64}},
+			"count": bson.M{"$sum": "$count"},
+		}}},
+		{{Key: "$sort", Value: bson.M{"count": -1}}},
+		{{Key: "$limit", Value: 30}},
+	})
+	if err != nil {
+		return nil, fmt.Errorf("mongo: aggregate top ips: %w", err)
+	}
+	defer cursor.Close(ctx)
+
+	var rows []clickLabelCount
+	if err := cursor.All(ctx, &rows); err != nil {
+		return nil, fmt.Errorf("mongo: decode top ips: %w", err)
+	}
+	out := make([]domain.ClickCount, 0, len(rows))
+	for _, row := range rows {
+		out = append(out, domain.ClickCount{Label: row.Label, Count: row.Count})
+	}
+	return out, nil
+}
+
+// BlockedIPs lists the addresses currently blocked from the site.
+func (s *Store) BlockedIPs(ctx context.Context) ([]string, error) {
+	ctx, cancel := s.opCtx(ctx)
+	defer cancel()
+
+	cursor, err := s.collection(blockedIPCollection).Find(ctx, bson.M{})
+	if err != nil {
+		return nil, fmt.Errorf("mongo: list blocked ips: %w", err)
+	}
+	defer cursor.Close(ctx)
+
+	var docs []struct {
+		IP string `bson:"ip"`
+	}
+	if err := cursor.All(ctx, &docs); err != nil {
+		return nil, fmt.Errorf("mongo: decode blocked ips: %w", err)
+	}
+	out := make([]string, 0, len(docs))
+	for _, d := range docs {
+		out = append(out, d.IP)
+	}
+	sort.Strings(out)
+	return out, nil
+}
+
+// BlockIP adds an address to the block list; newsfeedreader answers every
+// request from it with the limit page.
+func (s *Store) BlockIP(ctx context.Context, ip string) error {
+	ip = strings.TrimSpace(ip)
+	if ip == "" {
+		return fmt.Errorf("mongo: an ip is required")
+	}
+
+	ctx, cancel := s.opCtx(ctx)
+	defer cancel()
+
+	_, err := s.collection(blockedIPCollection).UpdateOne(ctx,
+		bson.M{"ip": ip},
+		bson.D{
+			{Key: "$set", Value: bson.D{{Key: "blockedAt", Value: time.Now().UTC()}}},
+			{Key: "$setOnInsert", Value: bson.D{{Key: "ip", Value: ip}}},
+		},
+		options.UpdateOne().SetUpsert(true))
+	if err != nil {
+		return fmt.Errorf("mongo: block ip %s: %w", ip, err)
+	}
+	return nil
+}
+
+// UnblockIP removes an address from the block list.
+func (s *Store) UnblockIP(ctx context.Context, ip string) error {
+	ctx, cancel := s.opCtx(ctx)
+	defer cancel()
+
+	if _, err := s.collection(blockedIPCollection).DeleteOne(ctx, bson.M{"ip": strings.TrimSpace(ip)}); err != nil {
+		return fmt.Errorf("mongo: unblock ip %s: %w", ip, err)
+	}
+	return nil
 }
 
 // userAgentCount is one (user agent, count) row of the bot aggregation.

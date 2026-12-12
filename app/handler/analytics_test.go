@@ -44,7 +44,12 @@ func sampleAnalytics() domain.ClickAnalytics {
 			{Label: "Chrome", Count: 20},
 			{Label: "Safari", Count: 11},
 		},
-		Unknown:    []domain.ClickCount{{Label: "WeirdBrowser/1.0", Count: 2}},
+		Unknown: []domain.ClickCount{{Label: "WeirdBrowser/1.0", Count: 2}},
+		TopIPs: []domain.ClickCount{
+			{Label: "203.0.113.7", Count: 120},
+			{Label: "198.51.100.9", Count: 40},
+		},
+		BlockedIPs: []string{"198.51.100.9"},
 		BotTotal:   7,
 		HumanTotal: 33, Daily: []domain.ClickCount{
 			{Label: yesterday, Count: 5},
@@ -95,6 +100,10 @@ func TestAnalyticsHandlerRenders(t *testing.T) {
 		"Chrome",
 		"Unrecognised user agents",
 		"WeirdBrowser/1.0",
+		// The top-IP table and its block / unblock controls.
+		"Top client IPs",
+		"203.0.113.7",
+		"unblock",
 		// The range selector.
 		`href="/analytics/?days=7"`,
 		`href="/analytics/?days=90"`,
@@ -353,5 +362,49 @@ func TestClassifyUserAgentNeedsName(t *testing.T) {
 	}
 	if len(store.savedRules) != 0 {
 		t.Errorf("saved rules = %+v, want none", store.savedRules)
+	}
+}
+
+func TestBlockAndUnblockIP(t *testing.T) {
+	store := newFakeStore()
+	c := authenticatedClient(t, store)
+
+	if rec := c.post("/analytics/block", map[string]string{"ip": "203.0.113.7"}); rec.Code != http.StatusSeeOther {
+		t.Fatalf("block status = %d, want 303", rec.Code)
+	}
+	if len(store.blockedIPs) != 1 || store.blockedIPs[0] != "203.0.113.7" {
+		t.Errorf("blockedIPs = %+v, want the posted ip", store.blockedIPs)
+	}
+
+	if rec := c.post("/analytics/unblock", map[string]string{"ip": "203.0.113.7"}); rec.Code != http.StatusSeeOther {
+		t.Fatalf("unblock status = %d, want 303", rec.Code)
+	}
+	if len(store.blockedIPs) != 0 {
+		t.Errorf("blockedIPs = %+v, want empty after unblock", store.blockedIPs)
+	}
+}
+
+func TestBlockIPRequiresAuth(t *testing.T) {
+	store := newFakeStore()
+	c := newClient(t, testHandler(t, store))
+	c.get("/login/") // pre-auth csrf token so the request reaches the auth check
+
+	if rec := c.post("/analytics/block", map[string]string{"ip": "203.0.113.7"}); rec.Code != http.StatusSeeOther {
+		t.Fatalf("status = %d, want a redirect to login", rec.Code)
+	}
+	if len(store.blockedIPs) != 0 {
+		t.Errorf("blockedIPs = %+v, want none", store.blockedIPs)
+	}
+}
+
+func TestBlockIPNeedsIP(t *testing.T) {
+	store := newFakeStore()
+	c := authenticatedClient(t, store)
+
+	if rec := c.post("/analytics/block", map[string]string{"ip": "   "}); rec.Code != http.StatusBadRequest {
+		t.Errorf("status = %d, want 400 for a blank ip", rec.Code)
+	}
+	if len(store.blockedIPs) != 0 {
+		t.Errorf("blockedIPs = %+v, want none", store.blockedIPs)
 	}
 }

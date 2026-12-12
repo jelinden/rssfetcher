@@ -90,6 +90,14 @@ type ClickAnalytics struct {
 	// was a crawler; HumanTotal = InRange - BotTotal.
 	BotTotal   int64
 	HumanTotal int64
+
+	// TopIPs are the busiest client addresses in the range, summed from the
+	// per-IP request counters the site records. The page offers a
+	// block/unblock control per row.
+	TopIPs []ClickCount
+	// BlockedIPs are the addresses currently blocked from the site; they get
+	// the same limit page an over-budget bot does.
+	BlockedIPs []string
 }
 
 // UserAgentRule is an operator-supplied classification for a user agent that
